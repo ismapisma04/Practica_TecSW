@@ -2,10 +2,14 @@ import { ApplicationConfig, provideZoneChangeDetection, LOCALE_ID } from '@angul
 import { provideRouter } from '@angular/router';
 
 import { routes } from './app.routes';
+
+import { provideHttpClient } from '@angular/common/http';
+
 import { provideHttpClient } from '@angular/common/http';
 
 import { registerLocaleData } from '@angular/common';
 import localeEs from '@angular/common/locales/es';
+
 
 registerLocaleData(localeEs);
 
@@ -19,3 +23,6 @@ export const appConfig: ApplicationConfig = {
         useValue: 'es-ES'
       }]
 };
+
+provideHttpClient();
+	{provide: LOCALE_ID, useValue: 'es-ES'}

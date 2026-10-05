@@ -16,3 +16,13 @@
 @if (selectedOption==5) {
 <app-mapa></app-mapa>
 }
+
+@if (authMode === 'register') {
+<app-registro></app-registro>
+}
+
+@if (authMode === 'login') {
+<app-login></app-login>
+}
+
+

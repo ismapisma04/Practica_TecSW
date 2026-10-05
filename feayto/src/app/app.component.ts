@@ -10,12 +10,22 @@ import { CrearVehiculosComponent } from "./crear-vehiculos/crear-vehiculos.compo
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
 })
+
 export class AppComponent {
   title = 'feayto';
   selectedOption = 0
 
+	public usuarioService = inject(UsuarioService);
+
   select(option: number) {
     this.selectedOption = option
+
+
+	this.usuarioService.usuario$.subscribe(user => {
+
+		if (user) this.selectedOption = 1;
+		else this.authMode = 'login';
+	]};
   }
 
 }
