@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGoup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, inject } from '@angular/core';
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 
+import { RegistroRequest, UsurioService } from '../services/usurio.service';
 
 @Component({
   selector: 'app-registro',
@@ -11,37 +13,45 @@ import { FormBuilder, FormGoup, ReactiveFormsModule, Validators } from '@angular
   styleUrl: './registro.component.scss'
 })
 export class RegistroComponent {
-  private fb = inject(FormBuilder);
-  registroForm: FormGroup;
-  
-    constructor() {
-    
-  this.registroForm = this.fb.group({
-    
+  private readonly fb = inject(FormBuilder);
+  private readonly usuarioService = inject(UsurioService);
+
+  registroForm: FormGroup = this.fb.group({
     nombre: ['', Validators.required],
-    email: ['',[Validators.required, Validators.email]]
+    apellidos: ['', Validators.required],
+    email: ['', [Validators.required, Validators.email]],
+    municipio: ['', Validators.required],
+    latitud: [0, Validators.required],
+    longitud: [0, Validators.required],
+    pwd1: ['', Validators.required],
+    pwd2: ['', Validators.required]
+  });
+
+  successMessage = '';
+  errorMessage = '';
+
+  get f() {
+    return this.registroForm.controls;
+  }
+
+  onSubmit(): void {
+    if (this.registroForm.invalid) {
+      this.registroForm.markAllAsTouched();
+      return;
+    }
+
+    const request = this.registroForm.value as RegistroRequest;
+
+    this.usuarioService.registerMunicipio(request).subscribe({
+      next: () => {
+        this.successMessage = '¡Registro completado!';
+        this.errorMessage = '';
+        this.registroForm.reset();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.errorMessage = err.error?.message ?? 'Error en el servidor.';
+        this.successMessage = '';
+      }
     });
   }
-}
-
-esSubmit(){
-  
-  if(this.registroForm.invalid){
-    this.registroForm.markAllAsTouched();
-    return;
-  }
-}
-
-onSubmit() {
-  if (this.registroForm.invalid) return;
-
-  this.usuarioService.registerMunicipio(this.registroForm.value).subscribe({
-    next: () => {
-      this.successMessage = '¡Registro completado!';
-      this.registroForm.reset();
-    },
-    error: (err: HttpErrorResponse) => {
-      this.errorMessage = err.error.message || 'Error en el servidor.';
-    }
-  });
 }
