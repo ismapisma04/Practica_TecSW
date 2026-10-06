@@ -73,4 +73,19 @@ public class MunicipioService {
     public Integer getNumeroDeDirecciones(String municipio) {
         return this.cartoCiudadClient.getNumeroDeDirecciones(municipio);
     }
+
+    // Obtener todos los municipios de la BBDD
+    public List<Municipio> getMunicipios() {
+        return this.dao.findAll();
+    }
+    
+    // Obtenemos lista de los municipios
+    public List<Municipio> findAll(){
+        return this.dao.findAll();
+    }
+
+    // Buscamos un municipio por nombre
+    public Municipio findByName(String name) {
+        return this.dao.findByName(name);
+    }
 }

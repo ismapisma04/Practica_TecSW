@@ -1,5 +1,6 @@
 package edu.uclm.esi.tysweb.bealquileres.http;
 
+import java.util.List;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -13,6 +14,7 @@ import edu.uclm.esi.tysweb.bealquileres.services.MunicipioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import edu.uclm.esi.tysweb.bealquileres.model.Municipio;
 
 @RestController
 @RequestMapping("/api/municipios")
@@ -42,5 +44,11 @@ public class MunicipioController {
         @RequestBody MunicipioRequest request) {
             
         municipioService.load(request.municipio(), offset, limit, progress);
+    }
+    @GetMapping 
+    @Operation (summary = "Devuelve el número de direcciones del municipio pasado como parámetro")
+
+    public List<Municipio> getTodosMunicipios() {
+        return this.municipioService.findAll();
     }
 }
