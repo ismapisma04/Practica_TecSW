@@ -7,6 +7,7 @@ import { CrearVehiculosComponent } from './crear-vehiculos/crear-vehiculos.compo
 import { RegistroComponent } from './registro/registro.component';
 import { LoginComponent } from './login/login.component';
 import { UsurioService } from './services/usurio.service';
+import { FormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-root',
@@ -17,7 +18,8 @@ import { UsurioService } from './services/usurio.service';
     CrearVehiculosComponent,
     RegistroComponent,
     LoginComponent,
-    CommonModule
+    CommonModule,
+    FormsModule
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.scss'
@@ -72,8 +74,71 @@ export class AppComponent implements OnInit {
     // El usuario debe ir a su correo y confirmar la cuenta antes de iniciar sesión.
   }
 
+  // Estado para el modal de 2FA
+  show2FAModal = false;
+  twoFaQrUrl = '';
+  twoFaInputCode = '';
+  twoFaLoading = false;
+  twoFaError = '';
+  twoFaSuccess = '';
+
   logout(): void {
     this.usuarioService.logout();
     this.confirmationMessage = '';
+  }
+
+  open2FAModal(): void {
+    if (!this.currentUser?.email) return;
+    this.show2FAModal = true;
+    this.twoFaLoading = true;
+    this.twoFaError = '';
+    this.twoFaSuccess = '';
+    this.twoFaInputCode = '';
+    this.twoFaQrUrl = '';
+
+    this.usuarioService.activate2FA(this.currentUser.email).subscribe({
+      next: (qrUrl: string) => {
+        this.twoFaQrUrl = qrUrl;
+        this.twoFaLoading = false;
+      },
+      error: () => {
+        this.twoFaLoading = false;
+        this.twoFaError = 'No se pudo generar el código QR. Comprueba que el backend esté activo.';
+      }
+    });
+  }
+
+  close2FAModal(): void {
+    this.show2FAModal = false;
+    this.twoFaError = '';
+    this.twoFaSuccess = '';
+    this.twoFaInputCode = '';
+  }
+
+  confirmar2FACode(): void {
+    if (!this.twoFaInputCode || this.twoFaInputCode.trim().length !== 6) {
+      this.twoFaError = 'Por favor, introduce el código de 6 dígitos de tu app.';
+      return;
+    }
+    const codeNum = parseInt(this.twoFaInputCode.trim(), 10);
+    if (isNaN(codeNum)) {
+      this.twoFaError = 'El código debe ser numérico.';
+      return;
+    }
+
+    this.twoFaLoading = true;
+    this.twoFaError = '';
+    this.twoFaSuccess = '';
+
+    this.usuarioService.verify2FACode(this.currentUser.email, codeNum).subscribe({
+      next: () => {
+        this.twoFaLoading = false;
+        this.twoFaSuccess = '¡2FA activado con éxito! Tu cuenta ya está protegida.';
+      },
+      error: () => {
+        this.twoFaLoading = false;
+        this.twoFaError = 'Código 2FA incorrecto o expirado. Revisa tu Google Authenticator.';
+      }
+    });
   }
 }

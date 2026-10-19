@@ -40,6 +40,7 @@
       </div>
       <div class="user-session">
         <span class="user-email">Usuario: <strong>{{ currentUser.email }}</strong></span>
+        <button type="button" class="btn-2fa" (click)="open2FAModal()">🛡️ Configurar 2FA</button>
         <button type="button" class="btn-logout" (click)="logout()">Cerrar Sesión</button>
       </div>
     </header>
@@ -63,5 +64,76 @@
         <app-mapa></app-mapa>
       }
     </main>
+  </div>
+}
+
+@if (show2FAModal) {
+  <div class="modal-backdrop" (click)="close2FAModal()">
+    <div class="modal-content" (click)="$event.stopPropagation()">
+      <div class="modal-header">
+        <h2>🛡️ Configurar 2FA (Google Authenticator)</h2>
+        <button type="button" class="modal-close-btn" (click)="close2FAModal()">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        @if (twoFaLoading) {
+          <div class="modal-loading">
+            <div class="spinner"></div>
+            <p>Conectando con el servidor...</p>
+          </div>
+        }
+
+        @if (twoFaError) {
+          <div class="alert alert-error">
+            {{ twoFaError }}
+          </div>
+        }
+
+        @if (twoFaSuccess) {
+          <div class="alert alert-success">
+            {{ twoFaSuccess }}
+          </div>
+        }
+
+        @if (twoFaQrUrl && !twoFaSuccess) {
+          <div class="qr-section">
+            <ol class="steps-instructions">
+              <li>Abre <strong>Google Authenticator</strong> en tu teléfono móvil.</li>
+              <li>Pulsa en <strong>+</strong> y selecciona <strong>Escanear un código QR</strong>:</li>
+            </ol>
+
+            <div class="qr-container">
+              <img [src]="twoFaQrUrl" alt="Código QR para 2FA" class="qr-image" />
+            </div>
+
+            <p class="qr-subtext">3. Introduce el código temporal de 6 dígitos que muestra tu móvil:</p>
+
+            <div class="code-input-group">
+              <input 
+                type="text" 
+                [(ngModel)]="twoFaInputCode" 
+                placeholder="Ej: 123456" 
+                maxlength="6"
+                class="code-input"
+                (keyup.enter)="confirmar2FACode()"
+              />
+              <button 
+                type="button" 
+                class="btn-confirm-2fa" 
+                [disabled]="twoFaLoading || twoFaInputCode.length !== 6"
+                (click)="confirmar2FACode()">
+                Confirmar y Activar
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" (click)="close2FAModal()">
+          {{ twoFaSuccess ? 'Aceptar' : 'Cancelar' }}
+        </button>
+      </div>
+    </div>
   </div>
 }

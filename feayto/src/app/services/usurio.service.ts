@@ -41,6 +41,14 @@ export class UsurioService {
     return this.http.post(`${this.apiUrl}/login`, { email, password: pwd }, { responseType: 'text' });
   }
 
+  public activate2FA(email: string): Observable<string> {
+    return this.http.post(`${this.apiUrl}/activate2FA?email=${encodeURIComponent(email)}`, {}, { responseType: 'text' });
+  }
+
+  public verify2FACode(email: string, code: number): Observable<void> {
+    return this.http.post<void>(`${this.apiUrl}/verify2FACode`, { email, code });
+  }
+
   public setUsuario(user: any): void {
     if (typeof sessionStorage !== 'undefined') {
       if (user) {
