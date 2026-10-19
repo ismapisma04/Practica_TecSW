@@ -51,18 +51,33 @@
 
     <div class="form-group">
       <label for="pwd2">Confirmar Contraseña</label>
-      <input type="password" id="pwd2" formControlName="pwd2" placeholder="••••••••" [class.invalid]="f['pwd2'].invalid && f['pwd2'].touched">
-      <span class="error-msg" *ngIf="f['pwd2'].invalid && f['pwd2'].touched">Las contraseñas no coinciden.</span>
+      <input type="password" id="pwd2" formControlName="pwd2" placeholder="••••••••" [class.invalid]="(f['pwd2'].invalid || registroForm.hasError('passwordMismatch')) && f['pwd2'].touched">
+      <span class="error-msg" *ngIf="(f['pwd2'].invalid || registroForm.hasError('passwordMismatch')) && f['pwd2'].touched">Las contraseñas no coinciden.</span>
     </div>
 
-    <button type="submit" class="btn-submit">Registrar Cuenta</button>
+    <button type="submit" class="btn-submit" [disabled]="registroForm.invalid || isSubmitting">
+      {{ isSubmitting ? 'Registrando...' : 'Registrar Cuenta' }}
+    </button>
 
-    <div class="alert alert-success" *ngIf="successMessage">
-      {{ successMessage }}
-    </div>
+    @if (successMessage) {
+      <div class="alert alert-success">
+        <p>{{ successMessage }}</p>
+        <button type="button" class="btn-action-login" (click)="goToLogin.emit()">
+          Ir a Iniciar Sesión
+        </button>
+      </div>
+    }
     
-    <div class="alert alert-danger" *ngIf="errorMessage">
-      {{ errorMessage }}
+    @if (errorMessage) {
+      <div class="alert alert-danger">
+        {{ errorMessage }}
+      </div>
+    }
+
+    <div class="switch-link-container">
+      <p>¿Ya tienes una cuenta o ya confirmaste tu correo? 
+        <button type="button" class="link-btn" (click)="goToLogin.emit()">Inicia sesión aquí</button>
+      </p>
     </div>
 
   </form>

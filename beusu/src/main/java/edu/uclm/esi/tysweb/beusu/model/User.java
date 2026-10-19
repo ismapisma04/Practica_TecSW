@@ -42,6 +42,8 @@ public class User {
     private Instant passwordResetTokenExpiresAt;
     private String sessionToken;
     private Instant sessionTokenExpiresAt;
+    private String secretKey;
+    private Boolean fa2Activated = false;
 
     public User() {
         this.id = UUID.randomUUID().toString();
@@ -163,6 +165,26 @@ public class User {
     public Instant getSessionTokenExpiresAt() { return sessionTokenExpiresAt; }
     public void setSessionToken(String token, Instant expiresAt) {
         this.sessionToken = token; this.sessionTokenExpiresAt = expiresAt;
+    }
+
+    public String getSecretKey() {
+        return secretKey;
+    }
+
+    public void setSecretKey(String secretKey) {
+        this.secretKey = secretKey;
+    }
+
+    public Boolean getFa2Activated() {
+        return fa2Activated;
+    }
+
+    public Boolean isFa2Activated() {
+        return fa2Activated;
+    }
+
+    public void setFa2Activated(Boolean fa2Activated) {
+        this.fa2Activated = fa2Activated;
     }
 
 }

@@ -1,0 +1,56 @@
+<div class="form-container">
+  <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="login-card">
+    
+    <h2>Iniciar Sesión</h2>
+    <p class="subtitle">Introduce tus credenciales para acceder a la plataforma</p>
+
+    @if (confirmationSuccessMessage) {
+      <div class="alert alert-success">
+        {{ confirmationSuccessMessage }}
+      </div>
+    }
+
+    <div class="form-group">
+      <label for="login-email">Correo Electrónico</label>
+      <input 
+        type="email" 
+        id="login-email" 
+        formControlName="email" 
+        placeholder="ejemplo@correo.com" 
+        [class.invalid]="f['email'].invalid && f['email'].touched">
+      @if (f['email'].invalid && f['email'].touched) {
+        <span class="error-msg">Introduce un correo electrónico válido.</span>
+      }
+    </div>
+
+    <div class="form-group">
+      <label for="login-password">Contraseña</label>
+      <input 
+        type="password" 
+        id="login-password" 
+        formControlName="password" 
+        placeholder="••••••••" 
+        [class.invalid]="f['password'].invalid && f['password'].touched">
+      @if (f['password'].invalid && f['password'].touched) {
+        <span class="error-msg">La contraseña es obligatoria.</span>
+      }
+    </div>
+
+    <button type="submit" class="btn-submit" [disabled]="loginForm.invalid || isSubmitting">
+      {{ isSubmitting ? 'Iniciando sesión...' : 'Iniciar Sesión' }}
+    </button>
+
+    @if (errorMessage) {
+      <div class="alert alert-danger">
+        {{ errorMessage }}
+      </div>
+    }
+
+    <div class="switch-link-container">
+      <p>¿Aún no tienes cuenta? 
+        <button type="button" class="link-btn" (click)="goToRegister.emit()">Regístrate aquí</button>
+      </p>
+    </div>
+
+  </form>
+</div>

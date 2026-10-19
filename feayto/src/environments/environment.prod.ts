@@ -1,6 +1,6 @@
 export const environment = {
   production: true,
-
-  bealquileresUrl: 'https://alarcosj.esi.uclm.es/tysweb2627/bealquileres/api',
-  simuladorUrl: 'https://alarcosj.esi.uclm.es/tysweb2627/simulador'
+  beusuUrl: 'http://localhost:8080',
+  bealquileresUrl: 'http://localhost:8081/api',
+  simuladorUrl: 'http://localhost:8082'
 };

@@ -13,7 +13,8 @@ import { RegistroRequest, UsurioService } from '../services/usurio.service';
   styleUrl: './registro.component.scss'
 })
 export class RegistroComponent {
-  @Output() registroExitoso = new EventEmitter<void>();
+  @Output() registroExitoso = new EventEmitter<string>();
+  @Output() goToLogin = new EventEmitter<void>();
 
   private readonly fb = inject(FormBuilder);
   private readonly usuarioService = inject(UsurioService);
@@ -34,20 +35,16 @@ export class RegistroComponent {
 
   successMessage = '';
   errorMessage = '';
+  isSubmitting = false;
 
   get f() {
     return this.registroForm.controls;
   }
 
-  private passwordMatchValidator(control: AbstractControl): ValidationErrors | null {
-    const pwd1 = control.get('pwd1');
-    const pwd2 = control.get('pwd2');
-
-    if (pwd1 && pwd2 && pwd1.value !== pwd2.value) {
-      pwd2.setErrors({ mismatch: true });
-      return { mismatch: true };
-    }
-    return null;
+  passwordMatchValidator(control: AbstractControl): ValidationErrors | null {
+    const pwd1 = control.get('pwd1')?.value;
+    const pwd2 = control.get('pwd2')?.value;
+    return pwd1 === pwd2 ? null : { passwordMismatch: true };
   }
 
   onSubmit(): void {
@@ -56,18 +53,22 @@ export class RegistroComponent {
       return;
     }
 
+    this.isSubmitting = true;
     const request = this.registroForm.value as RegistroRequest;
+    const emailRegistrado = request.email;
 
     this.usuarioService.registerMunicipio(request).subscribe({
       next: () => {
-        this.successMessage = '¡Registro completado!';
+        this.successMessage = `¡Registro completado con éxito! Se ha enviado un correo de confirmación a ${emailRegistrado}. Debes abrir el correo y pulsar en el enlace de confirmación antes de poder iniciar sesión.`;
         this.errorMessage = '';
-        this.registroForm.reset();
-        this.registroExitoso.emit();
+        this.isSubmitting = false;
+        this.registroForm.reset({ latitud: 0, longitud: 0 });
+        this.registroExitoso.emit(emailRegistrado);
       },
       error: (err: HttpErrorResponse) => {
-        this.errorMessage = err.error?.message ?? 'Error en el servidor.';
+        this.errorMessage = err.error?.message ?? 'Error en el servidor al realizar el registro.';
         this.successMessage = '';
+        this.isSubmitting = false;
       }
     });
   }

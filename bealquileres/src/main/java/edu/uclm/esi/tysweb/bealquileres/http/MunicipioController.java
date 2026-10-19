@@ -1,7 +1,6 @@
 package edu.uclm.esi.tysweb.bealquileres.http;
 
 import java.util.List;
-import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -18,7 +17,6 @@ import edu.uclm.esi.tysweb.bealquileres.model.Municipio;
 
 @RestController
 @RequestMapping("/api/municipios")
-@CrossOrigin("*")
 @Tag(
     name = "Municipios",
     description = "Operaciones relacionadas con la gestión de municipios por parte de los ayuntamientos"

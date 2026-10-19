@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import edu.uclm.esi.tysweb.beusu.dto.LoginRequest;
 import edu.uclm.esi.tysweb.beusu.dto.NewPasswordRequest;
+import edu.uclm.esi.tysweb.beusu.dto.Verify2FARequest;
 
 @Service
 public class UsersService {
@@ -26,18 +27,21 @@ public class UsersService {
     private final MunicipioValidator municipioValidator;
     private final ConfirmationEmailSender confirmationEmailSender;
     private final PasswordEncoder passwordEncoder;
+    private final GoogleAuthClient googleAuth;
     private final Duration confirmationTokenValidity;
     private final Duration passwordResetTokenValidity;
 
     @Autowired
     public UsersService(UserDao dao, MunicipioValidator municipioValidator,
             ConfirmationEmailSender confirmationEmailSender, PasswordEncoder passwordEncoder,
+            GoogleAuthClient googleAuth,
             @Value("${app.confirmation-token-validity:24h}") Duration confirmationTokenValidity,
             @Value("${app.password-reset-token-validity:1h}") Duration passwordResetTokenValidity) {
         this.dao = dao;
         this.municipioValidator = municipioValidator;
         this.confirmationEmailSender = confirmationEmailSender;
         this.passwordEncoder = passwordEncoder;
+        this.googleAuth = googleAuth;
         this.confirmationTokenValidity = confirmationTokenValidity;
         this.passwordResetTokenValidity = passwordResetTokenValidity;
     }
@@ -45,6 +49,14 @@ public class UsersService {
     public UsersService(UserDao dao, MunicipioValidator validator, ConfirmationEmailSender sender) {
         this(dao, validator, sender,
                 new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(),
+                new GoogleAuthClient(),
+                Duration.ofHours(24), Duration.ofHours(1));
+    }
+
+    public UsersService(UserDao dao, MunicipioValidator validator, ConfirmationEmailSender sender, GoogleAuthClient googleAuth) {
+        this(dao, validator, sender,
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(),
+                googleAuth,
                 Duration.ofHours(24), Duration.ofHours(1));
     }
 
@@ -94,6 +106,11 @@ public class UsersService {
     }
 
     @Transactional
+    public User confirmar(String token) {
+        return confirmAccount(token);
+    }
+
+    @Transactional
     public String login(LoginRequest request) {
         User user = dao.findByEmail(request.email()).orElse(null);
         if (user == null || !user.isActivo() || !passwordEncoder.matches(request.password(), user.getPassword()))
@@ -134,5 +151,54 @@ public class UsersService {
         return dao.findBySessionToken(token).filter(u -> u.isActivo()
                 && u.getSessionTokenExpiresAt() != null
                 && u.getSessionTokenExpiresAt().isAfter(Instant.now())).isPresent();
+    }
+
+    @Transactional
+    public String activar2FA(String email) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("El email no puede estar vacío");
+        }
+        User user = dao.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con email: " + email));
+        if (!user.isActivo()) {
+            throw new IllegalStateException("La cuenta no está activa");
+        }
+
+        String secretKey = googleAuth.createCredentials();
+        user.setSecretKey(secretKey);
+        user.setFa2Activated(false);
+        dao.save(user);
+
+        return googleAuth.getOtpAuthURL(email, secretKey);
+    }
+
+    @Transactional
+    public boolean confirm2FaCode(Verify2FARequest data) {
+        if (data == null || data.email() == null || data.code() == null) {
+            throw new IllegalArgumentException("Datos de verificación inválidos");
+        }
+        return confirm2FaCode(data.email(), data.code());
+    }
+
+    @Transactional
+    public boolean confirm2FaCode(String email, int code) {
+        if (email == null || email.isBlank()) {
+            throw new IllegalArgumentException("El email no puede estar vacío");
+        }
+        User user = dao.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con email: " + email));
+
+        if (user.getSecretKey() == null || user.getSecretKey().isBlank()) {
+            throw new IllegalStateException("El usuario no tiene una clave 2FA pendiente de activación");
+        }
+
+        boolean valid = googleAuth.authorize(user.getSecretKey(), code);
+        if (!valid) {
+            throw new IllegalArgumentException("Código 2FA incorrecto");
+        }
+
+        user.setFa2Activated(true);
+        dao.save(user);
+        return true;
     }
 }

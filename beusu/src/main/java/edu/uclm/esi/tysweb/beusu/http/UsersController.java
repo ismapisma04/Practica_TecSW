@@ -20,7 +20,9 @@ import edu.uclm.esi.tysweb.beusu.dto.RegistroRequest;
 import edu.uclm.esi.tysweb.beusu.dto.LoginRequest;
 import edu.uclm.esi.tysweb.beusu.dto.PasswordResetRequest;
 import edu.uclm.esi.tysweb.beusu.dto.NewPasswordRequest;
+import edu.uclm.esi.tysweb.beusu.dto.Verify2FARequest;
 import edu.uclm.esi.tysweb.beusu.services.UsersService;
+import java.util.Map;
 
 @RestController 
 @RequestMapping ("/users")
@@ -39,6 +41,12 @@ public class UsersController {
 
     @GetMapping("/confirm")
     public RedirectView confirm(@RequestParam String token) {
+        usersService.confirmAccount(token);
+        return new RedirectView(loginUrl);
+    }
+
+    @GetMapping("/confirmar")
+    public RedirectView confirmar(@RequestParam String token) {
         usersService.confirmAccount(token);
         return new RedirectView(loginUrl);
     }
@@ -64,6 +72,26 @@ public class UsersController {
     public ResponseEntity<Void> validateSession(@RequestParam String token) {
         return usersService.validateSession(token) ? ResponseEntity.ok().build()
                 : ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
+    @PostMapping({"/activate2FA", "/activate2fa", "/activar2FA", "/activar2fa"})
+    public ResponseEntity<String> activate2FA(
+            @RequestParam(required = false) String email,
+            @RequestBody(required = false) Map<String, String> body) {
+        String targetEmail = email != null && !email.isBlank() 
+                ? email 
+                : (body != null ? body.get("email") : null);
+        if (targetEmail == null || targetEmail.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        String qrUrl = usersService.activar2FA(targetEmail);
+        return ResponseEntity.ok(qrUrl);
+    }
+
+    @PostMapping({"/verify2FACode", "/verify2facode", "/verify2FA", "/verify2fa", "/confirm2FaCode"})
+    public ResponseEntity<Void> verify2FACode(@Valid @RequestBody Verify2FARequest body) {
+        usersService.confirm2FaCode(body);
+        return ResponseEntity.ok().build();
     }
 
     @org.springframework.web.bind.annotation.ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
