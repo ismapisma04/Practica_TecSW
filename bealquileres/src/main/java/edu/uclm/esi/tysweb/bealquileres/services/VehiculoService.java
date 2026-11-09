@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import edu.uclm.esi.tysweb.bealquileres.dao.MunicipioDao;
 import edu.uclm.esi.tysweb.bealquileres.dao.VehiculoDao;
@@ -36,15 +39,21 @@ public class VehiculoService {
     @Autowired 
     private MunicipioDao municipioDao;
 
-    public void asociarMunicipio(String vehiculoId, String municipioName) {
-        Vehiculo vehiculo = this.dao.findById(vehiculoId).orElseThrow(() -> new RuntimeException("Vehículo no encontrado"));
-       
+    @Transactional
+    public void asociarMunicipio(Long vehiculoId, String municipioName) {
         Municipio municipio = this.municipioDao.findByName(municipioName);
         if (municipio==null) {
-            throw new RuntimeException("Municipio no encontrado: " + municipioName);
+            // RN-MUN-01: los puntos de interés del municipio deben estar cargados
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "El municipio " + municipioName + " todavía no está cargado");
         }
-        vehiculo.setMunicipio(municipio);
-        this.dao.save(vehiculo);
+        if (this.dao.asignarSiLibre(vehiculoId, municipio) == 1)
+            return;
+        // No se ha actualizado nada: o no existe o ya tenía municipio
+        if (!this.dao.existsById(vehiculoId))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Vehículo no encontrado");
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "El vehículo ya está asignado a un municipio");
     }
 
 }

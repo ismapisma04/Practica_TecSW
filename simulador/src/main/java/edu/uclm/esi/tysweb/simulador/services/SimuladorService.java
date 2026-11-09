@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -36,7 +37,9 @@ public class SimuladorService {
     @Autowired
     private FeatureDao featureDao;
 
-    private int ultimaMatricula = 1;
+    // Varios hilos generan bicicletas a la vez: el contador debe ser atómico
+    private final AtomicInteger ultimaMatricula = new AtomicInteger(1);
+    private final Map<String, Boolean> simulacionesActivas = new ConcurrentHashMap<>();
     private final static int MAX = 20;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
 
@@ -55,7 +58,7 @@ public class SimuladorService {
         RouteResponse route = this.getRoute(origen, destino);
 
         VehiculoList vehiculos = this.getVehiculosEnCiudad("Ciudad Real");
-        Vehiculo v = new Vehiculo(ultimaMatricula++, origen, destino);
+        Vehiculo v = new Vehiculo(ultimaMatricula.getAndIncrement(), origen, destino);
         v.setRuta(route.instructionsData().instruction());
         vehiculos.add(v);
         v.arrancar(() -> { vehiculos.remove(v);});
@@ -63,6 +66,9 @@ public class SimuladorService {
 
     public void simulacionAleatoria(String city) {
         VehiculoList vehiculos = this.getVehiculosEnCiudad(city);
+        // Cada llamada programaba otra tarea periódica más para la misma ciudad
+        if (this.simulacionesActivas.putIfAbsent(city, Boolean.TRUE) != null)
+            return;
 
         this.scheduler.scheduleAtFixedRate(() -> {
             if (vehiculos.size() < MAX) {
@@ -81,15 +87,25 @@ public class SimuladorService {
         }
 
         result.setResponseType("todo OK");
-        Feature origen, destino;
-        origen = this.featureDao.findRandomByMunicipio(municipio.getId());
-        destino = null;
-        do {
+        Feature origen = this.featureDao.findRandomByMunicipio(municipio.getId());
+        if (origen == null) {
+            result.setResponseType("error");
+            result.setResponse("El municipio " + city + " no tiene puntos de interés cargados");
+            return result;
+        }
+        // Antes: bucle infinito si el municipio solo tenía un punto de interés
+        Feature destino = null;
+        for (int intentos = 0; intentos < 10 && (destino == null || destino.getId().equals(origen.getId())); intentos++)
             destino = this.featureDao.findRandomByMunicipio(municipio.getId());
-        } while (destino.getId().equals(origen.getId()));
+        if (destino == null || destino.getId().equals(origen.getId())) {
+            result.setResponseType("error");
+            result.setResponse("El municipio " + city + " necesita al menos dos puntos de interés");
+            return result;
+        }
 
-        Vehiculo vehiculo = new Vehiculo(ultimaMatricula++, origen, destino);
-        GeneracionElementDto element = new GeneracionElementDto(ultimaMatricula-1);
+        int matricula = ultimaMatricula.getAndIncrement();
+        Vehiculo vehiculo = new Vehiculo(matricula, origen, destino);
+        GeneracionElementDto element = new GeneracionElementDto(matricula);
         try {
             RouteResponse ruta = getRoute(origen, destino);
             vehiculo.setRuta(ruta.instructionsData().instruction());

@@ -62,7 +62,7 @@
     @if (successMessage) {
       <div class="alert alert-success">
         <p>{{ successMessage }}</p>
-        <button type="button" class="btn-action-login" (click)="goToLogin.emit()">
+        <button type="button" class="btn-action-login" (click)="irALogin()">
           Ir a Iniciar Sesión
         </button>
       </div>
@@ -76,7 +76,7 @@
 
     <div class="switch-link-container">
       <p>¿Ya tienes una cuenta o ya confirmaste tu correo? 
-        <button type="button" class="link-btn" (click)="goToLogin.emit()">Inicia sesión aquí</button>
+        <button type="button" class="link-btn" (click)="irALogin()">Inicia sesión aquí</button>
       </p>
     </div>
 

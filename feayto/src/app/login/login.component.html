@@ -28,10 +28,10 @@
       <input 
         type="password" 
         id="login-password" 
-        formControlName="password" 
+        formControlName="pwd" 
         placeholder="••••••••" 
-        [class.invalid]="f['password'].invalid && f['password'].touched">
-      @if (f['password'].invalid && f['password'].touched) {
+        [class.invalid]="f['pwd'].invalid && f['pwd'].touched">
+      @if (f['pwd'].invalid && f['pwd'].touched) {
         <span class="error-msg">La contraseña es obligatoria.</span>
       }
     </div>
@@ -48,7 +48,10 @@
 
     <div class="switch-link-container">
       <p>¿Aún no tienes cuenta? 
-        <button type="button" class="link-btn" (click)="goToRegister.emit()">Regístrate aquí</button>
+        <a class="link-btn" routerLink="/registro">Regístrate aquí</a>
+      </p>
+      <p>
+        <a class="link-btn" routerLink="/new-password">¿Has olvidado tu contraseña?</a>
       </p>
     </div>
 

@@ -6,7 +6,10 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "e2e:cucumber": "TSX_TSCONFIG_PATH=./features/tsconfig.json cucumber-js --config features/cucumber.cjs",
+    "e2e:cucumber:check": "tsc -p tsconfig.cucumber.json --noEmit",
+    "e2e:cucumber:dry": "TSX_TSCONFIG_PATH=./features/tsconfig.json cucumber-js --config features/cucumber.cjs --dry-run"
   },
   "private": true,
   "dependencies": {
@@ -27,14 +30,18 @@
     "@angular-devkit/build-angular": "^18.2.4",
     "@angular/cli": "^18.2.4",
     "@angular/compiler-cli": "^18.2.0",
+    "@cucumber/cucumber": "^13.3.0",
     "@types/jasmine": "~5.1.0",
     "@types/leaflet": "^1.9.22",
+    "@types/node": "^22.20.5",
     "jasmine-core": "~5.2.0",
     "karma": "~6.4.0",
     "karma-chrome-launcher": "~3.2.0",
     "karma-coverage": "~2.2.0",
     "karma-jasmine": "~5.1.0",
     "karma-jasmine-html-reporter": "~2.1.0",
+    "playwright": "^1.65.0",
+    "tsx": "^4.23.15",
     "typescript": "~5.5.2"
   }
 }

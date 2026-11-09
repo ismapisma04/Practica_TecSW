@@ -13,7 +13,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.server.ResponseStatusException;
 import edu.uclm.esi.tysweb.beusu.dto.LoginRequest;
 import edu.uclm.esi.tysweb.beusu.dto.NewPasswordRequest;
 import edu.uclm.esi.tysweb.beusu.dto.Verify2FARequest;
@@ -30,13 +32,15 @@ public class UsersService {
     private final GoogleAuthClient googleAuth;
     private final Duration confirmationTokenValidity;
     private final Duration passwordResetTokenValidity;
+    private final Duration sessionTokenValidity;
 
     @Autowired
     public UsersService(UserDao dao, MunicipioValidator municipioValidator,
             ConfirmationEmailSender confirmationEmailSender, PasswordEncoder passwordEncoder,
             GoogleAuthClient googleAuth,
             @Value("${app.confirmation-token-validity:24h}") Duration confirmationTokenValidity,
-            @Value("${app.password-reset-token-validity:1h}") Duration passwordResetTokenValidity) {
+            @Value("${app.password-reset-token-validity:1h}") Duration passwordResetTokenValidity,
+            @Value("${token.sesion.caducidad.minutos:1440}") long sessionTokenMinutes) {
         this.dao = dao;
         this.municipioValidator = municipioValidator;
         this.confirmationEmailSender = confirmationEmailSender;
@@ -44,20 +48,28 @@ public class UsersService {
         this.googleAuth = googleAuth;
         this.confirmationTokenValidity = confirmationTokenValidity;
         this.passwordResetTokenValidity = passwordResetTokenValidity;
+        this.sessionTokenValidity = Duration.ofMinutes(sessionTokenMinutes);
+    }
+
+    public UsersService(UserDao dao, MunicipioValidator municipioValidator,
+            ConfirmationEmailSender confirmationEmailSender, PasswordEncoder passwordEncoder,
+            GoogleAuthClient googleAuth, Duration confirmationTokenValidity, Duration passwordResetTokenValidity) {
+        this(dao, municipioValidator, confirmationEmailSender, passwordEncoder, googleAuth,
+                confirmationTokenValidity, passwordResetTokenValidity, 1440);
     }
 
     public UsersService(UserDao dao, MunicipioValidator validator, ConfirmationEmailSender sender) {
         this(dao, validator, sender,
                 new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(),
                 new GoogleAuthClient(),
-                Duration.ofHours(24), Duration.ofHours(1));
+                Duration.ofHours(24), Duration.ofHours(1), 1440);
     }
 
     public UsersService(UserDao dao, MunicipioValidator validator, ConfirmationEmailSender sender, GoogleAuthClient googleAuth) {
         this(dao, validator, sender,
                 new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(),
                 googleAuth,
-                Duration.ofHours(24), Duration.ofHours(1));
+                Duration.ofHours(24), Duration.ofHours(1), 1440);
     }
 
     @Transactional
@@ -68,10 +80,12 @@ public class UsersService {
 
         User currentUser = dao.findByEmail(body.email()).orElse(null);
         if (currentUser != null && currentUser.isActivo()) {
-            throw new IllegalStateException("La cuenta ya está activa");
+            // 409: el recurso (la cuenta) ya existe en un estado incompatible con la petición
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La cuenta ya está activa");
         }
         if (!municipioValidator.exists(body.municipio())) {
-            throw new IllegalArgumentException("El municipio indicado no existe");
+            // 404: lo exige el escenario alternativo 3 del caso de uso Registro
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El municipio indicado no existe");
         }
 
         if (currentUser != null) {
@@ -83,7 +97,14 @@ public class UsersService {
         User user = new User(body, token, expiresAt);
         user.setPassword(passwordEncoder.encode(body.pwd1()));
         User savedUser = dao.save(user);
-        confirmationEmailSender.send(savedUser.getEmail(), token);
+        try {
+            confirmationEmailSender.send(savedUser.getEmail(), token);
+        } catch (RuntimeException e) {
+            // La excepción hace rollback: no queda una cuenta sin correo de confirmación (RC-REL-01)
+            LOGGER.error("No se ha podido enviar el correo de confirmación: {}", e.getMessage());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "No se ha podido enviar el correo de confirmación. Inténtalo más tarde.");
+        }
         LOGGER.info("User registration persisted: id={}, email={}, municipio={}, active={}",
                 savedUser.getId(), savedUser.getEmail(), savedUser.getMunicipio(), savedUser.isActivo());
         return savedUser;
@@ -110,15 +131,25 @@ public class UsersService {
         return confirmAccount(token);
     }
 
+    /**
+     * Login (RT-AUT-01): valida credenciales y genera un token de sesión opaco.
+     * 401 si las credenciales no son correctas; 403 si la cuenta no está confirmada.
+     */
     @Transactional
-    public String login(LoginRequest request) {
-        User user = dao.findByEmail(request.email()).orElse(null);
-        if (user == null || !user.isActivo() || !passwordEncoder.matches(request.password(), user.getPassword()))
-            throw new IllegalArgumentException("Credenciales incorrectas");
-        String token = UUID.randomUUID().toString().replace("-", "");
-        user.setSessionToken(token, Instant.now().plus(Duration.ofHours(8)));
-        dao.save(user);
-        return token;
+    public User login(LoginRequest request) {
+        User user = dao.findByEmail(request.email())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas"));
+        if (!passwordEncoder.matches(request.password(), user.getPassword()))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas");
+        if (!user.isActivo())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La cuenta no está confirmada. Revisa tu correo.");
+        String token = UUID.randomUUID().toString();
+        user.setSessionToken(token, Instant.now().plus(sessionTokenValidity));
+        return dao.save(user);
+    }
+
+    public Duration getSessionTokenValidity() {
+        return sessionTokenValidity;
     }
 
     @Transactional
@@ -128,7 +159,13 @@ public class UsersService {
         user.setPasswordResetToken(UUID.randomUUID().toString().replace("-", ""));
         user.setPasswordResetTokenExpiresAt(Instant.now().plus(passwordResetTokenValidity));
         dao.save(user);
-        confirmationEmailSender.sendPasswordReset(email, user.getPasswordResetToken());
+        try {
+            confirmationEmailSender.sendPasswordReset(email, user.getPasswordResetToken());
+        } catch (RuntimeException e) {
+            // RC-SEC-03: si aquí se propagara un 500 SOLO para correos registrados, la
+            // respuesta revelaría qué correos existen. Se registra y se responde igual.
+            LOGGER.error("No se ha podido enviar el correo de recuperación: {}", e.getMessage());
+        }
     }
 
     @Transactional
@@ -146,11 +183,34 @@ public class UsersService {
         dao.save(user);
     }
 
-    @Transactional(readOnly = true)
-    public boolean validateSession(String token) {
-        return dao.findBySessionToken(token).filter(u -> u.isActivo()
-                && u.getSessionTokenExpiresAt() != null
-                && u.getSessionTokenExpiresAt().isAfter(Instant.now())).isPresent();
+    /**
+     * Comprueba que el token de sesión existe y no ha caducado (RT-AUT-02, RC-SEC-02).
+     * Si ha caducado lo anula en BD. Lo usan el auto-login de feayto y bealquileres.
+     */
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public User validateSession(String token) {
+        if (token == null || token.isBlank())
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Falta el token de sesión");
+        User user = dao.findBySessionToken(token)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesión no válida"));
+        if (!user.isActivo())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La cuenta no está confirmada");
+        if (user.getSessionTokenExpiresAt() == null || user.getSessionTokenExpiresAt().isBefore(Instant.now())) {
+            user.clearSessionToken();
+            dao.save(user);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesión caducada");
+        }
+        return user;
+    }
+
+    /** Logout: revoca el token en BD para que una copia interceptada deje de valer. */
+    @Transactional
+    public void logout(String token) {
+        if (token == null || token.isBlank()) return;
+        dao.findBySessionToken(token).ifPresent(user -> {
+            user.clearSessionToken();
+            dao.save(user);
+        });
     }
 
     @Transactional

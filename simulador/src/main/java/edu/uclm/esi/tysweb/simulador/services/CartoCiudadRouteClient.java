@@ -26,8 +26,10 @@ public class CartoCiudadRouteClient {
                         Double destinationLatitude,
                         Double destinationLongitude) {
 
-                String origin = originLongitude + "," + originLatitude;
-                String destination = destinationLongitude + "," + destinationLatitude;
+                // CartoCiudad espera "lat,lon" en orig/dest (aunque las instrucciones
+                // de la respuesta vengan como [lon, lat])
+                String origin = originLatitude + "," + originLongitude;
+                String destination = destinationLatitude + "," + destinationLongitude;
 
                 try {
 

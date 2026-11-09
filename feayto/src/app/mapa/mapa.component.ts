@@ -52,10 +52,10 @@ export class MapaComponent implements AfterViewInit, OnDestroy {
 
   loadMap(city: MunicipioDto) {
     this.selectedCity = city
-    this.map.setView(
-      [this.selectedCity.latitude, this.selectedCity.longitude],
-      15
-    );
+    // Un municipio sin coordenadas (null) rompería Leaflet: se mantiene la vista actual
+    if (city.latitude != null && city.longitude != null) {
+      this.map.setView([city.latitude, city.longitude], 15);
+    }
 
     L.tileLayer(
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',

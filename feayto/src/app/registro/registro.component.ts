@@ -1,9 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, EventEmitter, Output, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 
-import { RegistroRequest, UsurioService } from '../services/usurio.service';
+import { Router } from '@angular/router';
+import { RegistroRequest, UsuarioService } from '../services/usuario.service';
 
 @Component({
   selector: 'app-registro',
@@ -13,11 +14,10 @@ import { RegistroRequest, UsurioService } from '../services/usurio.service';
   styleUrl: './registro.component.scss'
 })
 export class RegistroComponent {
-  @Output() registroExitoso = new EventEmitter<string>();
-  @Output() goToLogin = new EventEmitter<void>();
-
   private readonly fb = inject(FormBuilder);
-  private readonly usuarioService = inject(UsurioService);
+  private readonly usuarioService = inject(UsuarioService);
+  private readonly router = inject(Router);
+  private emailRegistrado = '';
 
   // Regex: Mínimo 8 caracteres, al menos 1 letra mayúscula, 1 minúscula y 1 número
   private readonly passwordPattern = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
@@ -62,14 +62,19 @@ export class RegistroComponent {
         this.successMessage = `¡Registro completado con éxito! Se ha enviado un correo de confirmación a ${emailRegistrado}. Debes abrir el correo y pulsar en el enlace de confirmación antes de poder iniciar sesión.`;
         this.errorMessage = '';
         this.isSubmitting = false;
+        this.emailRegistrado = emailRegistrado;
         this.registroForm.reset({ latitud: 0, longitud: 0 });
-        this.registroExitoso.emit(emailRegistrado);
       },
       error: (err: HttpErrorResponse) => {
+        // beusu devuelve {status, error, message} (DA-ERR-01): 404 municipio inexistente, 409 cuenta ya activa
         this.errorMessage = err.error?.message ?? 'Error en el servidor al realizar el registro.';
         this.successMessage = '';
         this.isSubmitting = false;
       }
     });
+  }
+
+  irALogin(): void {
+    this.router.navigate(['/login'], { queryParams: this.emailRegistrado ? { email: this.emailRegistrado } : {} });
   }
 }

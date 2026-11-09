@@ -40,7 +40,11 @@ public class User {
     @Column(unique=true, length=64)
     private String passwordResetToken;
     private Instant passwordResetTokenExpiresAt;
+    // Token de sesión (RT-AUT-01): opaco, único e indexado para buscarlo rápido
+    @Column(unique=true, length=64)
     private String sessionToken;
+    // Instante de inicio de sesión y de caducidad (RC-SEC-04)
+    private Instant horaSessionToken;
     private Instant sessionTokenExpiresAt;
     private String secretKey;
     private Boolean fa2Activated = false;
@@ -163,8 +167,21 @@ public class User {
     public void setPasswordResetTokenExpiresAt(Instant expiresAt) { this.passwordResetTokenExpiresAt = expiresAt; }
     public String getSessionToken() { return sessionToken; }
     public Instant getSessionTokenExpiresAt() { return sessionTokenExpiresAt; }
+    public Instant getHoraSessionToken() { return horaSessionToken; }
     public void setSessionToken(String token, Instant expiresAt) {
-        this.sessionToken = token; this.sessionTokenExpiresAt = expiresAt;
+        this.sessionToken = token;
+        this.horaSessionToken = token != null ? Instant.now() : null;
+        this.sessionTokenExpiresAt = expiresAt;
+    }
+
+    /** Anula la sesión (logout o caducidad). */
+    public void clearSessionToken() {
+        setSessionToken(null, null);
+    }
+
+    /** Alias para exponer el nombre al frontend ("Hola, Pepe"). */
+    public String getUserName() {
+        return this.nombre;
     }
 
     public String getSecretKey() {
