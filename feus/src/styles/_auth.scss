@@ -1,0 +1,706 @@
+/* ==========================================================================
+   PORTADA (login · registro · recuperar contraseña)
+   Estilos compartidos: todo cuelga de .auth-page-container para no afectar
+   a la zona privada (/menu).
+   ========================================================================== */
+
+.auth-page-container {
+  /* Paleta */
+  --brand-900: #053b36;
+  --brand-800: #0b4f49;
+  --brand-700: #0f766e;
+  --brand-600: #0d9488;
+  --brand-500: #14b8a6;
+  --brand-100: #ccfbf1;
+  --brand-50:  #f0fdfa;
+  --accent-500: #f59e0b;
+  --accent-400: #fbbf24;
+  --accent-100: #fef3c7;
+  --ink-900: #0f172a;
+  --ink-700: #334155;
+  --ink-500: #64748b;
+  --ink-400: #94a3b8;
+  --line:    #e2e8f0;
+  --surface: #ffffff;
+  --canvas:  #f6f8f7;
+  --danger:  #e11d48;
+  --danger-bg: #fff1f2;
+  --success: #047857;
+  --success-bg: #ecfdf5;
+  --radius-lg: 22px;
+  --radius-md: 12px;
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, .04), 0 12px 40px -12px rgba(15, 118, 110, .25);
+
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(380px, 46%) 1fr;
+  background: var(--canvas);
+  color: var(--ink-900);
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  box-sizing: border-box;
+
+  *, *::before, *::after { box-sizing: border-box; }
+}
+
+/* --------------------------------------------------------------------------
+   Panel de marca (izquierda)
+   -------------------------------------------------------------------------- */
+.auth-hero {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 2.75rem 3rem;
+  color: #ecfeff;
+  background:
+    radial-gradient(1200px 600px at -10% -10%, rgba(20, 184, 166, .55), transparent 60%),
+    radial-gradient(700px 500px at 110% 110%, rgba(245, 158, 11, .35), transparent 60%),
+    linear-gradient(160deg, var(--brand-700) 0%, var(--brand-800) 55%, var(--brand-900) 100%);
+
+  /* Rejilla sutil de "plano de ciudad" */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, .06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, .06) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: linear-gradient(180deg, transparent, #000 30%, #000 70%, transparent);
+    pointer-events: none;
+  }
+
+  > * { position: relative; }
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font-weight: 800;
+  font-size: 1.2rem;
+  letter-spacing: -.01em;
+
+  .auth-brand-logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 14px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, var(--accent-400), var(--accent-500));
+    color: var(--brand-900);
+    box-shadow: 0 8px 24px -6px rgba(245, 158, 11, .6);
+  }
+
+  small {
+    display: block;
+    font-weight: 500;
+    font-size: .78rem;
+    opacity: .75;
+    letter-spacing: 0;
+  }
+}
+
+.auth-hero-copy {
+  max-width: 30rem;
+
+  .auth-hero-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .35rem .8rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .12);
+    border: 1px solid rgba(255, 255, 255, .18);
+    font-size: .78rem;
+    font-weight: 600;
+    backdrop-filter: blur(6px);
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-400);
+      box-shadow: 0 0 0 4px rgba(251, 191, 36, .25);
+      animation: authPulse 2s ease-in-out infinite;
+    }
+  }
+
+  h1 {
+    margin: 1.1rem 0 .9rem;
+    font-size: clamp(2rem, 3.2vw, 2.9rem);
+    line-height: 1.08;
+    font-weight: 800;
+    letter-spacing: -.03em;
+
+    em {
+      font-style: normal;
+      background: linear-gradient(90deg, var(--accent-400), #fde68a);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+  }
+
+  p {
+    margin: 0;
+    font-size: 1.02rem;
+    line-height: 1.6;
+    color: rgba(236, 254, 255, .82);
+  }
+}
+
+.auth-hero-art {
+  width: 100%;
+  max-width: 420px;
+  margin: 1.5rem 0;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, .25));
+
+  .wheel { transform-origin: center; transform-box: fill-box; animation: authSpin 3.5s linear infinite; }
+  .road  { animation: authRoad 1.2s linear infinite; }
+}
+
+.auth-features {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .75rem;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    padding: .7rem .9rem;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .07);
+    border: 1px solid rgba(255, 255, 255, .1);
+    font-size: .92rem;
+    color: rgba(236, 254, 255, .92);
+    transition: background .25s ease, transform .25s ease;
+
+    &:hover {
+      background: rgba(255, 255, 255, .12);
+      transform: translateX(4px);
+    }
+
+    .icon {
+      flex: none;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      background: rgba(20, 184, 166, .25);
+      color: var(--brand-100);
+    }
+
+    strong { display: block; color: #fff; font-weight: 700; font-size: .93rem; }
+    span   { font-size: .82rem; opacity: .8; }
+  }
+}
+
+.auth-hero-footer {
+  font-size: .78rem;
+  opacity: .6;
+}
+
+/* --------------------------------------------------------------------------
+   Panel del formulario (derecha)
+   -------------------------------------------------------------------------- */
+.auth-panel {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 3.5rem 1.5rem;
+  background:
+    radial-gradient(600px 300px at 100% 0%, rgba(20, 184, 166, .08), transparent 70%),
+    var(--canvas);
+}
+
+.auth-panel-inner {
+  width: 100%;
+  max-width: 470px;
+  margin: auto 0;
+  animation: authFadeUp .5s cubic-bezier(.16, 1, .3, 1) both;
+}
+
+/* Conmutador Iniciar sesión / Registrarse */
+.auth-header-bar {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 1.5rem;
+}
+
+.auth-switch-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  padding: 5px;
+  border-radius: 16px;
+  background: #e8eeec;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, .06);
+
+  .auth-pill-btn {
+    padding: .75rem 1rem;
+    border-radius: 12px;
+    text-align: center;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: .92rem;
+    color: var(--ink-500);
+    transition: all .3s cubic-bezier(.16, 1, .3, 1);
+
+    &:hover:not(.active) { color: var(--ink-900); }
+
+    &.active {
+      background: var(--surface);
+      color: var(--brand-700);
+      box-shadow: 0 6px 16px -6px rgba(15, 118, 110, .35), 0 1px 2px rgba(15, 23, 42, .06);
+    }
+  }
+}
+
+/* Tarjeta del formulario */
+.form-container {
+  display: block;
+  padding: 0;
+  min-height: 0;
+  background: none;
+}
+
+.login-card,
+.registro-card {
+  width: 100%;
+  max-width: none;
+  padding: 2.25rem 2.25rem 2rem;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid rgba(226, 232, 240, .8);
+  box-shadow: var(--shadow-card);
+
+  .card-icon {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 1.1rem;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, var(--brand-50), var(--brand-100));
+    color: var(--brand-700);
+  }
+
+  h2 {
+    margin: 0 0 .4rem;
+    font-size: 1.65rem;
+    font-weight: 800;
+    letter-spacing: -.02em;
+    color: var(--ink-900);
+    text-align: left;
+  }
+
+  .subtitle {
+    margin: 0 0 1.75rem;
+    font-size: .93rem;
+    line-height: 1.5;
+    color: var(--ink-500);
+    text-align: left;
+  }
+}
+
+/* Secciones del registro */
+.form-section {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: none;
+
+  legend {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    width: 100%;
+    margin-bottom: .9rem;
+    padding: 0;
+    font-size: .74rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--brand-700);
+
+    .step {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: .72rem;
+      color: #fff;
+      background: var(--brand-600);
+      letter-spacing: 0;
+    }
+
+    &::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--line);
+    }
+  }
+}
+
+.form-row {
+  display: flex;
+  gap: .9rem;
+
+  .form-group { flex: 1; min-width: 0; }
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 1.1rem;
+
+  label {
+    margin-bottom: .45rem;
+    font-size: .84rem;
+    font-weight: 700;
+    color: var(--ink-700);
+  }
+
+  .hint {
+    margin-top: .4rem;
+    font-size: .76rem;
+    color: var(--ink-400);
+  }
+
+  .error-msg {
+    margin-top: .4rem;
+    font-size: .78rem;
+    font-weight: 600;
+    color: var(--danger);
+    animation: authFadeDown .3s cubic-bezier(.16, 1, .3, 1) both;
+  }
+}
+
+/* Campo con icono a la izquierda y, opcionalmente, botón a la derecha */
+.input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  .input-icon {
+    position: absolute;
+    left: .95rem;
+    color: var(--ink-400);
+    pointer-events: none;
+    transition: color .2s ease;
+  }
+
+  &:focus-within .input-icon { color: var(--brand-600); }
+
+  .input-action {
+    position: absolute;
+    right: .45rem;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--ink-400);
+    cursor: pointer;
+    transition: background .2s ease, color .2s ease;
+
+    &:hover { background: var(--brand-50); color: var(--brand-700); }
+  }
+
+}
+
+/* Más específico que ".form-group input" para que el icono no pise el texto */
+.form-group .input-wrap input { padding-left: 2.75rem; }
+.form-group .input-wrap.has-action input { padding-right: 3rem; }
+
+.form-group input {
+  width: 100%;
+  padding: .85rem 1rem;
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius-md);
+  background: #fbfcfc;
+  font: inherit;
+  font-size: .95rem;
+  color: var(--ink-900);
+  outline: none;
+  transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
+
+  &::placeholder { color: var(--ink-400); }
+
+  &:hover { border-color: #cbd5e1; }
+
+  &:focus {
+    background: #fff;
+    border-color: var(--brand-500);
+    box-shadow: 0 0 0 4px rgba(20, 184, 166, .16);
+  }
+
+  &.invalid {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    animation: authShake .4s cubic-bezier(.36, .07, .19, .97) both;
+
+    &:focus { box-shadow: 0 0 0 4px rgba(225, 29, 72, .15); }
+  }
+
+  /* Quitar flechas de los input number */
+  &[type=number] { -moz-appearance: textfield; appearance: textfield; }
+  &[type=number]::-webkit-outer-spin-button,
+  &[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+}
+
+/* Botón secundario "Usar mi ubicación" */
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  width: 100%;
+  margin: -.2rem 0 1.1rem;
+  padding: .7rem 1rem;
+  border: 1.5px dashed rgba(13, 148, 136, .45);
+  border-radius: var(--radius-md);
+  background: var(--brand-50);
+  font: inherit;
+  font-size: .88rem;
+  font-weight: 700;
+  color: var(--brand-700);
+  cursor: pointer;
+  transition: all .2s ease;
+
+  &:hover:not(:disabled) {
+    border-style: solid;
+    background: var(--brand-100);
+  }
+
+  &:disabled { opacity: .6; cursor: progress; }
+}
+
+/* Botón principal */
+.btn-submit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  width: 100%;
+  margin-top: .5rem;
+  padding: .95rem 1rem;
+  border: none;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-700) 100%);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #fff;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 10px 24px -10px rgba(15, 118, 110, .7);
+  transition: transform .25s cubic-bezier(.16, 1, .3, 1), box-shadow .25s ease, filter .25s ease;
+
+  /* Brillo que cruza el botón al pasar el ratón */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, .28) 50%, transparent 70%);
+    transform: translateX(-120%);
+    transition: transform .6s ease;
+  }
+
+  .arrow { transition: transform .25s ease; }
+
+  &:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 30px -12px rgba(15, 118, 110, .8);
+
+    &::after { transform: translateX(120%); }
+    .arrow { transform: translateX(4px); }
+  }
+
+  &:active:not(:disabled) { transform: translateY(0); }
+
+  &:disabled {
+    background: #cbd5e1;
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+
+  .spinner {
+    width: 18px;
+    height: 18px;
+    border: 2.5px solid rgba(255, 255, 255, .4);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: authSpin .8s linear infinite;
+  }
+}
+
+/* Mensajes */
+.alert {
+  display: flex;
+  gap: .7rem;
+  align-items: flex-start;
+  margin-top: 1.1rem;
+  padding: .9rem 1rem;
+  border-radius: var(--radius-md);
+  font-size: .88rem;
+  line-height: 1.45;
+  text-align: left;
+  animation: authFadeDown .35s cubic-bezier(.16, 1, .3, 1) both;
+
+  svg { flex: none; margin-top: 1px; }
+
+  p { margin: 0 0 .75rem; }
+
+  &-success {
+    background: var(--success-bg);
+    border: 1px solid #a7f3d0;
+    color: var(--success);
+  }
+
+  &-danger {
+    background: var(--danger-bg);
+    border: 1px solid #fecdd3;
+    color: #be123c;
+  }
+
+  .btn-action-login {
+    padding: .5rem 1rem;
+    border: none;
+    border-radius: 9px;
+    background: var(--success);
+    font: inherit;
+    font-size: .85rem;
+    font-weight: 700;
+    color: #fff;
+    cursor: pointer;
+    transition: background .2s ease;
+
+    &:hover { background: #065f46; }
+  }
+}
+
+.switch-link-container {
+  margin-top: 1.6rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: .55rem;
+  text-align: center;
+
+  p {
+    margin: 0;
+    font-size: .88rem;
+    color: var(--ink-500);
+  }
+
+  .link-btn {
+    margin-left: .25rem;
+    padding: 0;
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: 700;
+    color: var(--brand-700);
+    text-decoration: none;
+    cursor: pointer;
+    background-image: linear-gradient(currentColor, currentColor);
+    background-size: 0 2px;
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    transition: background-size .25s ease, color .2s ease;
+
+    &:hover { color: var(--brand-600); background-size: 100% 2px; }
+  }
+}
+
+/* Pantalla "Comprobando sesión..." */
+.auth-checking {
+  grid-column: 1 / -1;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 1rem;
+  min-height: 100vh;
+  color: var(--ink-500);
+  font-weight: 600;
+
+  .big-spinner {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 4px solid var(--brand-100);
+    border-top-color: var(--brand-600);
+    animation: authSpin .9s linear infinite;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Responsive
+   -------------------------------------------------------------------------- */
+@media (max-width: 960px) {
+  .auth-page-container { grid-template-columns: 1fr; }
+
+  .auth-hero {
+    position: relative;
+    height: auto;
+    padding: 1.5rem 1.25rem 2.5rem;
+  }
+
+  .auth-hero-art,
+  .auth-features,
+  .auth-hero-footer,
+  .auth-hero-copy p { display: none; }
+
+  .auth-hero-copy { margin-top: 1rem; }
+  .auth-hero-copy h1 { margin: .9rem 0 0; font-size: 1.6rem; }
+
+  .auth-panel {
+    padding: 0 1rem 2.5rem;
+    margin-top: -1rem;
+    background: none;
+  }
+
+  .auth-panel-inner { margin: 0 auto; }
+}
+
+@media (max-width: 480px) {
+  .login-card, .registro-card { padding: 1.6rem 1.25rem; }
+  .form-row { flex-direction: column; gap: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-page-container *,
+  .auth-page-container *::before,
+  .auth-page-container *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Animaciones
+   -------------------------------------------------------------------------- */
+@keyframes authFadeUp   { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes authFadeDown { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@keyframes authSpin     { to { transform: rotate(360deg); } }
+@keyframes authPulse    { 50% { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0); } }
+@keyframes authRoad     { to { stroke-dashoffset: -28; } }
+@keyframes authShake {
+  10%, 90% { transform: translate3d(-1px, 0, 0); }
+  20%, 80% { transform: translate3d(2px, 0, 0); }
+  30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+  40%, 60% { transform: translate3d(4px, 0, 0); }
+}

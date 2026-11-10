@@ -34,6 +34,11 @@ public class SmtpConfirmationEmailSender implements ConfirmationEmailSender {
 
     @Override
     public void send(String email, String confirmationToken) {
+        send(email, confirmationToken, false);
+    }
+
+    @Override
+    public void send(String email, String confirmationToken, boolean ciudadano) {
         String confirmationLink = confirmationUrl + "?token="
                 + URLEncoder.encode(confirmationToken, StandardCharsets.UTF_8);
 
@@ -44,24 +49,30 @@ public class SmtpConfirmationEmailSender implements ConfirmationEmailSender {
         message.setText("""
                 Hola:
 
-                Hemos recibido una solicitud para crear tu cuenta de empleado de ayuntamiento.
+                Hemos recibido una solicitud para crear tu cuenta de %s.
                 Confirma tu dirección de correo electrónico usando este enlace:
 
                 %s
 
                 El enlace caduca en 24 horas.
                 Si no has solicitado esta cuenta, ignora este mensaje.
-                """.formatted(confirmationLink));
+                """.formatted(ciudadano ? "ciudadano en eBici" : "empleado de ayuntamiento", confirmationLink));
         mailSender.send(message);
     }
 
     @Override
     public void sendPasswordReset(String email, String token) {
+        sendPasswordReset(email, token, false);
+    }
+
+    @Override
+    public void sendPasswordReset(String email, String token, boolean ciudadano) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from); message.setTo(email);
         message.setSubject("Nueva contraseña de TySWeb");
         message.setText("Cambia tu contraseña siguiendo este enlace:\n" +
-                passwordResetUrl + "?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8));
+                passwordResetUrl + "?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8)
+                + (ciudadano ? "&f=c" : ""));
         mailSender.send(message);
     }
 
@@ -70,7 +81,7 @@ public class SmtpConfirmationEmailSender implements ConfirmationEmailSender {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from); message.setTo(email);
         message.setSubject("Cuenta confirmada");
-        message.setText("Tu cuenta ha sido confirmada correctamente. Ya puedes iniciar sesión en " + loginUrl);
+        message.setText("Tu cuenta ha sido confirmada correctamente. Ya puedes iniciar sesión.");
         mailSender.send(message);
     }
 }

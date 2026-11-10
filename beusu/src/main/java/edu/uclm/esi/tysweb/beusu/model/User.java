@@ -22,12 +22,15 @@ public class User {
 
     @Column(unique=true, nullable=false)
     private String email;
-    @Column(nullable=false)
+    // Solo para empleados de ayuntamiento: el ciudadano no tiene municipio (RN-CIU-01)
     private String municipio;
-    @Column(nullable=false)
     private Double latitud;
-    @Column(nullable=false)
     private Double longitud;
+    /** EMPLEADO o CIUDADANO. null en filas antiguas = EMPLEADO */
+    @Column(length = 16)
+    private String tipo;
+    /** RN-CIU-02: el ciudadano ha pagado la cuota única de 100 euros */
+    private Boolean cuotaPagada;
     @Column(nullable=false)
     private String password;
 
@@ -66,6 +69,15 @@ public class User {
         this.confirmationTokenExpiresAt = confirmationTokenExpiresAt;
         this.createdAt = Instant.now();
     }
+
+    public static final String EMPLEADO = "EMPLEADO";
+    public static final String CIUDADANO = "CIUDADANO";
+
+    public String getTipo() { return tipo == null ? EMPLEADO : tipo; }
+    public void setTipo(String tipo) { this.tipo = tipo; }
+    public boolean isCiudadano() { return CIUDADANO.equals(getTipo()); }
+    public boolean isCuotaPagada() { return Boolean.TRUE.equals(cuotaPagada); }
+    public void setCuotaPagada(boolean cuotaPagada) { this.cuotaPagada = cuotaPagada; }
 
     public String getId() {
         return id;

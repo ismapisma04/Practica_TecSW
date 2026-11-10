@@ -1,78 +1,81 @@
-Ciudad:
-<select [(ngModel)]="selectedCity" (ngModelChange)="loadMap($event)">
-    @for (city of cities; track city.name) {
-    <option [ngValue]="city">{{ city.name }}</option>
+<header class="map-header">
+  <div>
+    <h2>Tráfico en tiempo real</h2>
+    <p>Estaciones y bicicletas de {{ foto?.municipio ?? 'tu municipio' }}, actualizadas en directo. Pulsa una fila de la tabla para ver su ruta.</p>
+  </div>
+  <span class="conn" [class.ok]="estado === 'conectado'" role="status">
+    <i></i>
+    @switch (estado) {
+      @case ('conectado') { En directo }
+      @case ('conectando') { Conectando... }
+      @default { Reconectando... }
     }
-</select>
+  </span>
+</header>
 
-<div [hidden]="!selectedCity">
-    <div class="mapa-gris">
-        <div id="map"></div>
-    </div>
+@if (foto && !foto.cargado) {
+  <div class="map-warn">Tu municipio todavía no tiene los puntos de interés cargados. Hazlo desde «Ubicar estaciones».</div>
+}
+@if (foto && !foto.simuladorDisponible) {
+  <div class="map-warn">El simulador no responde: no se muestran las bicicletas en circulación. Se reintentará solo.</div>
+}
 
-    <div class="controles">
-        <button (click)="loadVehiculos()">Recargar</button>
-        &nbsp;
-        <button (click)="simulacionAleatoria()">Simulación aleatoria</button>
-        <button (click)="generarBicicleta()">Generar bicicleta</button>
-        &nbsp;
-        Hay {{ vehiculos.length }} bicicletas en marcha.
-    </div>.
+<div class="toolbar">
+  <div class="stats">
+    <span class="live"><i></i><strong>{{ vehiculos.length }}</strong> en circulación</span>
+    <span class="pill amber"><strong>{{ alquiladas }}</strong> alquiladas</span>
+    <span class="pill"><strong>{{ foto?.estaciones?.length ?? 0 }}</strong> estaciones</span>
+    <span class="pill"><strong>{{ foto?.aparcadas?.length ?? 0 }}</strong> aparcadas</span>
+  </div>
+  <div class="toolbar-actions">
+    <button type="button" class="btn-soft" (click)="generarBicicleta()" [disabled]="!foto?.cargado">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+      Generar bicicleta
+    </button>
+    <button type="button" class="btn-main" (click)="simulacionAleatoria()" [disabled]="!foto?.cargado">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>
+      Simulación aleatoria
+    </button>
+  </div>
+</div>
+@if (mensaje) { <p class="sim-msg">{{ mensaje }}</p> }
 
-    <div class="tabla-container">
-        <table border="1">
-            <thead>
-                <tr>
-                    <th rowspan="2">Matrícula</th>
-                    <th colspan="2">Origen</th>
-                    <th colspan="2">Destino</th>
-                    <th colspan="2">Posición actual</th>
-                    <th rowspan="2">Velocidad actual</th>
-                    <th rowspan="2">Distancia recorrida</th>
-                </tr>
-                <tr>
-                    <th>Coordenadas</th>
-                    <th>Vía</th>
-                    <th>Coordenadas</th>
-                    <th>Vía</th>
-                    <th>Coordenadas</th>
-                    <th>Vía</th>
-                </tr>
-            </thead>
+<div class="mapa-gris">
+  <div id="map"></div>
+  <div class="legend">
+    <span><i class="lg-st"></i> Estación (bicis disponibles / capacidad)</span>
+    <span><i class="lg-bike"></i> Tráfico simulado</span>
+    <span><i class="lg-rent"></i> Alquilada por un ciudadano</span>
+  </div>
+</div>
 
-            <tbody>
-                @for (v of vehiculos; track v.matricula) {
-                <tr (click)="mostrarRuta(v)" class="vehiculo-row">
-
-                    <td>{{ v.matricula }}</td>
-
-                    <td>
-                        ({{ v.latitudOrigen | number:'1.4-4' }},
-                        {{ v.longitudOrigen | number:'1.4-4' }})
-                    </td>
-
-                    <td>{{ v.nombreOrigen }}</td>
-
-                    <td>
-                        ({{ v.latitudDestino | number:'1.4-4' }},
-                        {{ v.longitudDestino | number:'1.4-4' }})
-                    </td>
-
-                    <td>{{ v.nombreDestino }}</td>
-
-                    <td>
-                        ({{ v.latitudActual | number:'1.4-4' }},
-                        {{ v.longitudActual | number:'1.4-4' }})
-                    </td>
-
-                    <td>{{ v.direccion }}</td>
-
-                    <td>{{ v.kmh | number:'1.0-0' }} Km/h</td>
-
-                    <td>{{ v.distanciaRecorrida | number:'1.0-0' }} m</td>
-                </tr>
-                }
-            </tbody>
-        </table>
-    </div>
+<div class="tabla-container">
+  <table>
+    <thead>
+      <tr>
+        <th>Matrícula</th>
+        <th>Origen</th>
+        <th>Destino</th>
+        <th>Vía actual</th>
+        <th class="num">Velocidad</th>
+        <th class="num">Recorrido</th>
+        <th class="num">Batería</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (v of vehiculos; track v.matricula) {
+        <tr (click)="mostrarRuta(v)" class="vehiculo-row" title="Ver ruta en el mapa">
+          <td><span class="plate" [class.rented]="v.alquilerId != null">{{ v.matricula }}</span></td>
+          <td>{{ v.nombreOrigen }}</td>
+          <td>{{ v.nombreDestino }}</td>
+          <td>{{ v.direccion }}</td>
+          <td class="num"><span class="speed">{{ v.kmh | number:'1.0-0' }} km/h</span></td>
+          <td class="num">{{ v.distanciaRecorrida | number:'1.0-0' }} m</td>
+          <td class="num">{{ $any(v).bateria | number:'1.0-1' }}%</td>
+        </tr>
+      } @empty {
+        <tr class="no-rows"><td colspan="7">No hay bicicletas circulando ahora mismo.</td></tr>
+      }
+    </tbody>
+  </table>
 </div>

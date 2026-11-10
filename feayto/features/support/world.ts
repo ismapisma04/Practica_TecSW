@@ -25,6 +25,7 @@ export class CustomWorld extends World {
   /** Datos que unos pasos dejan a otros dentro del MISMO escenario */
   numeroVehiculosInicial = 0;
   ultimoDialogo: string | null = null;
+  peticionesRegistro = 0;
 
   constructor(options: IWorldOptions) {
     super(options);

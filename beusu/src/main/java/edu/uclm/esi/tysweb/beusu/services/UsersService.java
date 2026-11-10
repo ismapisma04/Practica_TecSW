@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import edu.uclm.esi.tysweb.beusu.dto.RegistroRequest;
+import edu.uclm.esi.tysweb.beusu.dto.RegistroCiudadanoRequest;
 import edu.uclm.esi.tysweb.beusu.model.User;
 import edu.uclm.esi.tysweb.beusu.dao.UserDao;
 import java.time.Duration;
@@ -72,57 +73,98 @@ public class UsersService {
                 Duration.ofHours(24), Duration.ofHours(1), 1440);
     }
 
+    /** Registro de empleado de ayuntamiento (RN-CUE-02: el municipio se valida con idee.es). */
     @Transactional
     public User registerMunicipio(RegistroRequest body) {
         if (!body.pwd1().equals(body.pwd2())) {
             throw new IllegalArgumentException("Las contraseñas no coinciden");
         }
-
-        User currentUser = dao.findByEmail(body.email()).orElse(null);
-        if (currentUser != null && currentUser.isActivo()) {
-            // 409: el recurso (la cuenta) ya existe en un estado incompatible con la petición
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "La cuenta ya está activa");
-        }
+        User currentUser = comprobarCuentaNoActiva(body.email());
         if (!municipioValidator.exists(body.municipio())) {
             // 404: lo exige el escenario alternativo 3 del caso de uso Registro
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El municipio indicado no existe");
         }
+        String token = nuevoToken();
+        User user = new User(body, token, Instant.now().plus(confirmationTokenValidity));
+        user.setTipo(User.EMPLEADO);
+        return guardarYEnviarConfirmacion(currentUser, user, body.pwd1(), token);
+    }
 
-        if (currentUser != null) {
-            dao.delete(currentUser);
+    /** Registro de ciudadano: sin municipio (RN-CIU-01). La cuota de 100 euros se paga después (RN-CIU-02). */
+    @Transactional
+    public User registerCiudadano(RegistroCiudadanoRequest body) {
+        if (!body.pwd1().equals(body.pwd2())) {
+            throw new IllegalArgumentException("Las contraseñas no coinciden");
         }
+        User currentUser = comprobarCuentaNoActiva(body.email());
+        String token = nuevoToken();
+        User user = new User();
+        user.setNombre(body.nombre());
+        user.setApellidos(body.apellidos());
+        user.setEmail(body.email());
+        user.setTipo(User.CIUDADANO);
+        user.setCuotaPagada(false);
+        user.setConfirmationToken(token);
+        user.setConfirmationTokenExpiresAt(Instant.now().plus(confirmationTokenValidity));
+        return guardarYEnviarConfirmacion(currentUser, user, body.pwd1(), token);
+    }
 
-        String token = UUID.randomUUID().toString().replace("-", "");
-        Instant expiresAt = Instant.now().plus(confirmationTokenValidity);
-        User user = new User(body, token, expiresAt);
-        user.setPassword(passwordEncoder.encode(body.pwd1()));
+    /** RN-CUE-05: si existe pero no está activa, se sustituye. Si está activa: 409. */
+    private User comprobarCuentaNoActiva(String email) {
+        User currentUser = dao.findByEmail(email).orElse(null);
+        if (currentUser != null && currentUser.isActivo()) {
+            // 409: el recurso (la cuenta) ya existe en un estado incompatible con la petición
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La cuenta ya está activa");
+        }
+        return currentUser;
+    }
+
+    private static String nuevoToken() {
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private User guardarYEnviarConfirmacion(User previo, User user, String pwd, String token) {
+        if (previo != null) {
+            dao.delete(previo);
+            dao.flush();
+        }
+        user.setPassword(passwordEncoder.encode(pwd));
         User savedUser = dao.save(user);
         try {
-            confirmationEmailSender.send(savedUser.getEmail(), token);
+            confirmationEmailSender.send(savedUser.getEmail(), token, savedUser.isCiudadano());
         } catch (RuntimeException e) {
             // La excepción hace rollback: no queda una cuenta sin correo de confirmación (RC-REL-01)
             LOGGER.error("No se ha podido enviar el correo de confirmación: {}", e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "No se ha podido enviar el correo de confirmación. Inténtalo más tarde.");
         }
-        LOGGER.info("User registration persisted: id={}, email={}, municipio={}, active={}",
-                savedUser.getId(), savedUser.getEmail(), savedUser.getMunicipio(), savedUser.isActivo());
+        LOGGER.info("Registro guardado: id={}, tipo={}, municipio={}", savedUser.getId(),
+                savedUser.getTipo(), savedUser.getMunicipio());
         return savedUser;
     }
 
+    /**
+     * Confirmar cuenta. El token NO se borra al usarse, para poder distinguir:
+     * 404 token inexistente, 409 cuenta ya activa (escenario alt. 2), 410 token caducado (alt. 1).
+     */
     @Transactional
     public User confirmAccount(String token) {
         User user = dao.findByConfirmationToken(token)
-                .orElseThrow(() -> new IllegalArgumentException("Token de confirmación inválido o caducado"));
-        if (user.isActivo() || user.getConfirmationTokenExpiresAt() == null
-                || user.getConfirmationTokenExpiresAt().isBefore(Instant.now()))
-            throw new IllegalStateException("Token de confirmación inválido o caducado");
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El enlace de confirmación no existe"));
+        if (user.isActivo())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La cuenta ya estaba confirmada");
+        if (user.getConfirmationTokenExpiresAt() == null || user.getConfirmationTokenExpiresAt().isBefore(Instant.now()))
+            throw new ResponseStatusException(HttpStatus.GONE,
+                    "El enlace de confirmación ha caducado. Vuelve a registrarte.");
         user.setActivo(true);
         user.setConfirmedAt(Instant.now());
-        user.setConfirmationToken(null);
-        user.setConfirmationTokenExpiresAt(null);
         dao.save(user);
-        confirmationEmailSender.sendAccountConfirmed(user.getEmail());
+        try {
+            confirmationEmailSender.sendAccountConfirmed(user.getEmail());
+        } catch (RuntimeException e) {
+            // Es solo informativo: la cuenta ya está confirmada
+            LOGGER.warn("No se ha podido enviar el aviso de cuenta confirmada: {}", e.getMessage());
+        }
         return user;
     }
 
@@ -131,21 +173,40 @@ public class UsersService {
         return confirmAccount(token);
     }
 
+    /** Resultado del login: el usuario y si falta el segundo factor. */
+    public record LoginResult(User user, boolean requires2FA) { }
+
     /**
      * Login (RT-AUT-01): valida credenciales y genera un token de sesión opaco.
      * 401 si las credenciales no son correctas; 403 si la cuenta no está confirmada.
+     * Si la cuenta tiene 2FA activado hace falta además el código de Google Authenticator.
      */
     @Transactional
-    public User login(LoginRequest request) {
+    public LoginResult login(LoginRequest request) {
         User user = dao.findByEmail(request.email())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas"));
         if (!passwordEncoder.matches(request.password(), user.getPassword()))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Credenciales incorrectas");
         if (!user.isActivo())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La cuenta no está confirmada. Revisa tu correo.");
+        if (Boolean.TRUE.equals(user.getFa2Activated())) {
+            if (request.code() == null)
+                return new LoginResult(user, true);
+            if (!googleAuth.authorize(user.getSecretKey(), request.code()))
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Código de verificación incorrecto");
+        }
         String token = UUID.randomUUID().toString();
         user.setSessionToken(token, Instant.now().plus(sessionTokenValidity));
-        return dao.save(user);
+        return new LoginResult(dao.save(user), false);
+    }
+
+    /** Marca la cuota del ciudadano como pagada (RN-CIU-02). */
+    @Transactional
+    public void marcarCuotaPagada(String email) {
+        User user = dao.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        user.setCuotaPagada(true);
+        dao.save(user);
     }
 
     public Duration getSessionTokenValidity() {
@@ -160,12 +221,25 @@ public class UsersService {
         user.setPasswordResetTokenExpiresAt(Instant.now().plus(passwordResetTokenValidity));
         dao.save(user);
         try {
-            confirmationEmailSender.sendPasswordReset(email, user.getPasswordResetToken());
+            confirmationEmailSender.sendPasswordReset(email, user.getPasswordResetToken(), user.isCiudadano());
         } catch (RuntimeException e) {
             // RC-SEC-03: si aquí se propagara un 500 SOLO para correos registrados, la
             // respuesta revelaría qué correos existen. Se registra y se responde igual.
             LOGGER.error("No se ha podido enviar el correo de recuperación: {}", e.getMessage());
         }
+    }
+
+    /**
+     * Paso 2 de "Crear nueva contraseña": el enlace del correo llega a beusu, que
+     * valida el token. Devuelve el usuario o null si no existe o ha caducado
+     * (no se distingue cuál de las dos, RC-SEC-03).
+     */
+    public User validarTokenRecuperacion(String token) {
+        if (token == null || token.isBlank()) return null;
+        return dao.findByPasswordResetToken(token)
+                .filter(u -> u.getPasswordResetTokenExpiresAt() != null
+                        && u.getPasswordResetTokenExpiresAt().isAfter(Instant.now()))
+                .orElse(null);
     }
 
     @Transactional

@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RestController;
 import edu.uclm.esi.tysweb.simulador.dto.GeneracionDto;
 import edu.uclm.esi.tysweb.simulador.dto.MunicipioDto;
 import edu.uclm.esi.tysweb.simulador.dto.PuntoRutaDto;
+import edu.uclm.esi.tysweb.simulador.dto.RutaAlquilerRequest;
+import org.springframework.web.bind.annotation.RequestBody;
 import edu.uclm.esi.tysweb.simulador.dto.VehiculoDto;
 import edu.uclm.esi.tysweb.simulador.services.SimuladorService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -65,5 +67,11 @@ public class SimuladorController {
     public List<PuntoRutaDto> getRuta(@PathVariable @Parameter(description = "Nombre de la ciudad") String city,
              @RequestParam @Parameter(description = "Matrícula del vehículo") Integer matricula) {
         return this.service.getRuta(city, matricula);
+    }
+
+    @PostMapping("/alquileres")
+    @Operation(summary = "Inicia el trayecto de una bicicleta alquilada (lo llama bealquileres)")
+    public void iniciarAlquiler(@RequestBody RutaAlquilerRequest req) {
+        this.service.iniciarAlquiler(req);
     }
 }

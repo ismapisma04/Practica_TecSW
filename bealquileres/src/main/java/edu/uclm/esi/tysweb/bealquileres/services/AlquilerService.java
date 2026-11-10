@@ -1,0 +1,177 @@
+package edu.uclm.esi.tysweb.bealquileres.services;
+
+import java.util.Comparator;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import edu.uclm.esi.tysweb.bealquileres.dao.AlquilerDao;
+import edu.uclm.esi.tysweb.bealquileres.dao.EstacionDao;
+import edu.uclm.esi.tysweb.bealquileres.dao.VehiculoDao;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.AlquilerDto;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.EstacionDto;
+import edu.uclm.esi.tysweb.bealquileres.dto.UsuarioSesionDto;
+import edu.uclm.esi.tysweb.bealquileres.dto.VehiculoDto;
+import edu.uclm.esi.tysweb.bealquileres.model.Alquiler;
+import edu.uclm.esi.tysweb.bealquileres.model.Estacion;
+import edu.uclm.esi.tysweb.bealquileres.model.Vehiculo;
+import edu.uclm.esi.tysweb.bealquileres.simulador.SimuladorClient;
+import edu.uclm.esi.tysweb.bealquileres.simulador.SimuladorClient.Punto;
+import edu.uclm.esi.tysweb.bealquileres.simulador.SimuladorClient.RutaRequest;
+
+/** Casos de uso Alquilar (ciudadano) y Dejar (disparado por el simulador). */
+@Service
+public class AlquilerService {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(AlquilerService.class);
+
+    private final AlquilerDao dao;
+    private final EstacionDao estacionDao;
+    private final VehiculoDao vehiculoDao;
+    private final EstacionService estacionService;
+    private final SimuladorClient simulador;
+
+    public AlquilerService(AlquilerDao dao, EstacionDao estacionDao, VehiculoDao vehiculoDao,
+            EstacionService estacionService, SimuladorClient simulador) {
+        this.dao = dao;
+        this.estacionDao = estacionDao;
+        this.vehiculoDao = vehiculoDao;
+        this.estacionService = estacionService;
+        this.simulador = simulador;
+    }
+
+    /** Paso 2: estaciones más cercanas a la posición del ciudadano (de cualquier municipio, RN-CIU-01). */
+    public List<EstacionDto> cercanas(double lat, double lon, int max) {
+        return estacionDao.findAll().stream()
+                .filter(e -> e.getLatitud() != null && e.getLongitud() != null)
+                .map(e -> estacionService.dto(e, Geo.metros(lat, lon, e.getLatitud(), e.getLongitud())))
+                .sorted(Comparator.comparingDouble(EstacionDto::distanciaMetros))
+                .limit(Math.max(1, Math.min(max, 50)))
+                .toList();
+    }
+
+    /** Paso 3: bicis disponibles (activas, con su batería) en la estación. */
+    public List<VehiculoDto> disponibles(Long estacionId) {
+        if (!estacionDao.existsById(estacionId))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "La estación no existe");
+        return vehiculoDao.findDisponibles(estacionId).stream().map(VehiculoDto::of).toList();
+    }
+
+    /** Destinos posibles: estaciones del mismo municipio con algún hueco libre. */
+    public List<EstacionDto> destinos(Long origenId) {
+        Estacion origen = estacionDao.findById(origenId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La estación no existe"));
+        return estacionDao.findByMunicipio(origen.getMunicipio().getName()).stream()
+                .filter(e -> !e.getId().equals(origenId))
+                .filter(e -> estacionService.ocupacion(e) < e.getCapacidad())
+                .map(e -> estacionService.dto(e, Geo.metros(origen.getLatitud(), origen.getLongitud(),
+                        e.getLatitud(), e.getLongitud())))
+                .toList();
+    }
+
+    /**
+     * Alquilar (RN-ALQ-01, RN-ALQ-02, RN-BIC-04, RC-CON-01). Todo en una transacción:
+     * si el simulador no puede iniciar el trayecto, no queda nada a medias (RC-REL-01).
+     */
+    @Transactional
+    public AlquilerDto alquilar(UsuarioSesionDto u, Long vehiculoId, Long destinoId) {
+        if (!u.cuotaPagada())
+            throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
+                    "Debes pagar la cuota de alta de 100 euros antes de alquilar");
+        if (dao.existsByEmailCiudadanoAndEstado(u.email(), Alquiler.EN_CURSO))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Tienes una bicicleta sin devolver: termina ese trayecto primero");
+
+        Vehiculo v = vehiculoDao.findById(vehiculoId == null ? -1 : vehiculoId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La bicicleta no existe"));
+        Estacion origen = v.getEstacion();
+        if (origen == null || v.isAlquilada() || !Boolean.TRUE.equals(v.getActivo()) || !v.isAsignadaDefinitiva())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La bicicleta no está disponible");
+
+        // El destino se bloquea para que nadie ocupe a la vez su último hueco (RC-CON-02)
+        Estacion destino = estacionDao.findByIdParaActualizar(destinoId == null ? -1 : destinoId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La estación de destino no existe"));
+        if (destino.getId().equals(origen.getId()))
+            throw new IllegalArgumentException("El destino debe ser distinto de la estación de origen");
+        if (!destino.getMunicipio().getId().equals(origen.getMunicipio().getId()))
+            throw new IllegalArgumentException("El destino debe estar en el mismo municipio");
+        if (estacionService.ocupacion(destino) >= destino.getCapacidad())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La estación de destino está llena");
+
+        // Datos que se necesitan después: el UPDATE siguiente limpia el contexto de persistencia
+        String municipio = origen.getMunicipio().getName();
+        Punto puntoOrigen = new Punto(origen.getLatitud(), origen.getLongitud(), origen.getNombre());
+        Punto puntoDestino = new Punto(destino.getLatitud(), destino.getLongitud(), destino.getNombre());
+        double bateria = v.getBateria() == null ? 100 : v.getBateria();
+        Long origenId = origen.getId();
+
+        // RC-CON-01: solo uno de dos alquileres simultáneos de la misma bici obtiene 1
+        if (vehiculoDao.retirarParaAlquiler(v.getId(), origenId) != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Otra persona acaba de alquilar esta bicicleta");
+
+        Alquiler a = new Alquiler();
+        a.setEmailCiudadano(u.email());
+        a.setVehiculo(vehiculoDao.getReferenceById(v.getId()));
+        a.setOrigen(estacionDao.getReferenceById(origenId));
+        a.setDestino(estacionDao.getReferenceById(destino.getId()));
+        a.setBateriaInicial(bateria);
+        try {
+            a = dao.saveAndFlush(a);
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Tienes una bicicleta sin devolver: termina ese trayecto primero");
+        }
+
+        // Paso 8: el simulador pone la bici en marcha. Si falla, excepción -> rollback
+        simulador.iniciarRuta(new RutaRequest(a.getId(), v.getId(), municipio, puntoOrigen, puntoDestino, bateria));
+        LOGGER.info("Alquiler {} iniciado: bici {} de {} a {}", a.getId(), v.getId(), puntoOrigen.nombre(), puntoDestino.nombre());
+        return dto(dao.findById(a.getId()).orElseThrow());
+    }
+
+    public AlquilerDto actual(String email) {
+        return dao.findFirstByEmailCiudadanoOrderByInicioDesc(email).map(AlquilerService::dto).orElse(null);
+    }
+
+    /**
+     * Dejar (RN-ALQ-03): lo llama el simulador al llegar a la estación de destino.
+     * Idempotente: si el simulador reintenta, no se procesa dos veces.
+     */
+    @Transactional
+    public AlquilerDto dejar(Long alquilerId, Double distanciaMetros, Double bateria) {
+        Alquiler a = dao.findById(alquilerId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El alquiler no existe"));
+        if (Alquiler.DEVUELTO.equals(a.getEstado()))
+            return dto(a);
+        double metros = distanciaMetros == null ? 0 : Math.max(0, distanciaMetros);
+        double bat = bateria == null ? a.getBateriaInicial() : Math.max(0, Math.min(100, bateria));
+        Vehiculo v = vehiculoDao.findById(a.getVehiculo().getId()).orElseThrow();
+        Estacion destino = a.getDestino();
+        v.setEstacion(destino);
+        v.setLatitud(destino.getLatitud());
+        v.setLongitud(destino.getLongitud());
+        v.setBateria(bat);
+        v.setDistanciaTotal((v.getDistanciaTotal() == null ? 0 : v.getDistanciaTotal()) + metros / 1000.0);
+        v.setAlquilada(false);
+        vehiculoDao.save(v);
+        a.devolver(metros, bat);
+        LOGGER.info("Alquiler {} devuelto en {} ({} m, batería {} %)", a.getId(), destino.getNombre(),
+                Math.round(metros), Math.round(bat));
+        return dto(dao.save(a));
+    }
+
+    static AlquilerDto dto(Alquiler a) {
+        Vehiculo v = a.getVehiculo();
+        return new AlquilerDto(a.getId(), a.getEstado(), v.getMatricula(), v.getId(),
+                a.getOrigen() != null ? a.getOrigen().getNombre() : null,
+                a.getDestino() != null ? a.getDestino().getNombre() : null,
+                a.getDestino() != null ? a.getDestino().getLatitud() : null,
+                a.getDestino() != null ? a.getDestino().getLongitud() : null,
+                a.getInicio(), a.getFin(), a.getBateriaInicial(), a.getBateriaFinal(), a.getDistanciaMetros());
+    }
+}

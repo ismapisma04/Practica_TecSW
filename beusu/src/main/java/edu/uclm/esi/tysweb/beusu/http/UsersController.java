@@ -1,96 +1,99 @@
 package edu.uclm.esi.tysweb.beusu.http;
 
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.servlet.view.RedirectView;
-import org.springframework.beans.factory.annotation.Value;
-
-import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-
-import edu.uclm.esi.tysweb.beusu.dto.RegistroRequest;
-import edu.uclm.esi.tysweb.beusu.dto.LoginRequest;
-import edu.uclm.esi.tysweb.beusu.dto.PasswordResetRequest;
-import edu.uclm.esi.tysweb.beusu.dto.NewPasswordRequest;
-import edu.uclm.esi.tysweb.beusu.dto.Verify2FARequest;
-import edu.uclm.esi.tysweb.beusu.dto.LoginResponse;
-import edu.uclm.esi.tysweb.beusu.dto.UsuarioSesionDto;
-import edu.uclm.esi.tysweb.beusu.model.User;
-import edu.uclm.esi.tysweb.beusu.services.UsersService;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.ResponseCookie;
-import org.springframework.web.bind.annotation.CookieValue;
-import org.springframework.web.bind.annotation.RequestHeader;
 
-@RestController 
-@RequestMapping ("/users")
-@CrossOrigin ("*")
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.view.RedirectView;
+
+import edu.uclm.esi.tysweb.beusu.dto.LoginRequest;
+import edu.uclm.esi.tysweb.beusu.dto.LoginResponse;
+import edu.uclm.esi.tysweb.beusu.dto.NewPasswordRequest;
+import edu.uclm.esi.tysweb.beusu.dto.PasswordResetRequest;
+import edu.uclm.esi.tysweb.beusu.dto.RegistroCiudadanoRequest;
+import edu.uclm.esi.tysweb.beusu.dto.RegistroRequest;
+import edu.uclm.esi.tysweb.beusu.dto.UsuarioSesionDto;
+import edu.uclm.esi.tysweb.beusu.dto.Verify2FARequest;
+import edu.uclm.esi.tysweb.beusu.model.User;
+import edu.uclm.esi.tysweb.beusu.services.UsersService;
+import jakarta.validation.Valid;
+
+@RestController
+@RequestMapping("/users")
+@CrossOrigin("*")
 public class UsersController {
-    @Value("${app.frontend.login-url:http://localhost:4200/login}")
-    private String loginUrl;
-    @Autowired 
+
+    @Value("${app.frontend.ayto-url:http://localhost:4200}")
+    private String aytoUrl;
+    @Value("${app.frontend.ciudadano-url:http://localhost:4201}")
+    private String ciudadanoUrl;
+
+    @Autowired
     private UsersService usersService;
 
-    @PutMapping ("/registerMunicipio")
+    // ------------------------------------------------------------------ Registro
+
+    /** Registro de empleado de ayuntamiento (feayto). */
+    @PutMapping("/registerMunicipio")
     public ResponseEntity<Void> registerMunicipio(@Valid @RequestBody RegistroRequest body) {
         this.usersService.registerMunicipio(body);
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @GetMapping("/confirm")
-    public RedirectView confirm(@RequestParam String token) {
-        usersService.confirmAccount(token);
-        return new RedirectView(loginUrl);
+    /** Registro de ciudadano (feus): sin municipio. */
+    @PutMapping("/registerCiudadano")
+    public ResponseEntity<Void> registerCiudadano(@Valid @RequestBody RegistroCiudadanoRequest body) {
+        this.usersService.registerCiudadano(body);
+        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    @GetMapping("/confirmar")
-    public RedirectView confirmar(@RequestParam String token) {
-        usersService.confirmAccount(token);
-        return new RedirectView(loginUrl);
+    /** Enlace del correo de confirmación: redirige al login del frontend que corresponda. */
+    @GetMapping({"/confirm", "/confirmar"})
+    public RedirectView confirm(@RequestParam String token) {
+        User user = usersService.confirmAccount(token);
+        return new RedirectView(frontendDe(user) + "/login?confirmed=true");
     }
+
+    // ------------------------------------------------------------------ Sesión
 
     /**
-     * POST /users/login. Devuelve {sessionToken, nombre, email} y además emite
-     * las cookies sessionToken y nombre (Path=/).
+     * POST /users/login. Devuelve {sessionToken, nombre, email, tipo} y además emite
+     * las cookies sessionToken y nombre (Path=/). Si la cuenta tiene 2FA y no se ha
+     * enviado "code", responde requires2FA=true sin token.
      */
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest body) {
-        User user = usersService.login(body);
+        UsersService.LoginResult result = usersService.login(body);
+        User user = result.user();
+        if (result.requires2FA())
+            return ResponseEntity.ok(new LoginResponse(null, user.getUserName(), user.getEmail(), user.getTipo(), true));
         Duration maxAge = usersService.getSessionTokenValidity();
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie("sessionToken", user.getSessionToken(), maxAge))
                 .header(HttpHeaders.SET_COOKIE, cookie("nombre", user.getUserName(), maxAge))
-                .body(new LoginResponse(user.getSessionToken(), user.getUserName(), user.getEmail()));
-    }
-
-    @PostMapping("/password-reset")
-    public ResponseEntity<Void> requestReset(@Valid @RequestBody PasswordResetRequest body) {
-        usersService.requestPasswordReset(body.email());
-        return ResponseEntity.noContent().build();
-    }
-
-    @PostMapping("/password-reset/new")
-    public ResponseEntity<Void> newPassword(@Valid @RequestBody NewPasswordRequest body) {
-        usersService.setNewPassword(body);
-        return ResponseEntity.noContent().build();
+                .body(new LoginResponse(user.getSessionToken(), user.getUserName(), user.getEmail(), user.getTipo(), false));
     }
 
     /**
      * GET /users/validateSession?sessionToken=... (RT-AUT-02). El token puede llegar
      * como parámetro, como cabecera "sessionToken" o como cookie. Devuelve los datos
      * del usuario (incluido el municipio) o 401 si la sesión no es válida.
-     * Se mantiene /session/validate por compatibilidad con la versión anterior.
      */
     @GetMapping({"/validateSession", "/session/validate"})
     public UsuarioSesionDto validateSession(
@@ -115,20 +118,38 @@ public class UsersController {
                 .build();
     }
 
-    private static String cookie(String name, String value, Duration maxAge) {
-        String encoded = URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
-        return ResponseCookie.from(name, encoded).path("/").maxAge(maxAge).sameSite("Lax").build().toString();
-    }
+    // ------------------------------------------------------------------ Contraseña
 
-    private static String firstNonBlank(String... values) {
-        for (String v : values)
-            if (v != null && !v.isBlank()) return v;
-        return null;
+    @PostMapping("/password-reset")
+    public ResponseEntity<Void> requestReset(@Valid @RequestBody PasswordResetRequest body) {
+        usersService.requestPasswordReset(body.email());
+        return ResponseEntity.noContent().build();
     }
 
     /**
+     * Enlace del correo de recuperación (caso de uso Crear nueva contraseña, pasos 1-3):
+     * beusu valida el token y redirige a la página de cambio de contraseña del frontend.
+     * Si no vale, redirige con ?invalid=true sin decir si caducó o no existe.
+     */
+    @GetMapping("/password-reset/validate")
+    public RedirectView validateReset(@RequestParam String token, @RequestParam(required = false) String f) {
+        User user = usersService.validarTokenRecuperacion(token);
+        String base = user != null ? frontendDe(user) : ("c".equals(f) ? ciudadanoUrl : aytoUrl);
+        if (user == null)
+            return new RedirectView(base + "/new-password?invalid=true");
+        return new RedirectView(base + "/new-password?token=" + URLEncoder.encode(token, StandardCharsets.UTF_8));
+    }
+
+    @PostMapping("/password-reset/new")
+    public ResponseEntity<Void> newPassword(@Valid @RequestBody NewPasswordRequest body) {
+        usersService.setNewPassword(body);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ------------------------------------------------------------------ 2FA
+
+    /**
      * 2FA: requiere sesión válida y SIEMPRE actúa sobre el usuario del token.
-     * Antes bastaba con conocer el email de otra persona para regenerar su clave.
      */
     @PostMapping({"/activate2FA", "/activate2fa", "/activar2FA", "/activar2fa"})
     public ResponseEntity<String> activate2FA(
@@ -149,4 +170,20 @@ public class UsersController {
         return ResponseEntity.ok().build();
     }
 
+    // ------------------------------------------------------------------ Auxiliares
+
+    private String frontendDe(User user) {
+        return user.isCiudadano() ? ciudadanoUrl : aytoUrl;
+    }
+
+    private static String cookie(String name, String value, Duration maxAge) {
+        String encoded = URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
+        return ResponseCookie.from(name, encoded).path("/").maxAge(maxAge).sameSite("Lax").build().toString();
+    }
+
+    static String firstNonBlank(String... values) {
+        for (String v : values)
+            if (v != null && !v.isBlank()) return v;
+        return null;
+    }
 }

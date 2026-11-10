@@ -1,0 +1,101 @@
+<div class="form-container">
+  <form [formGroup]="loginForm" (ngSubmit)="onSubmit()" class="login-card" novalidate>
+
+    <div class="card-icon">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>
+      </svg>
+    </div>
+    <h2>¡Hola de nuevo!</h2>
+    <p class="subtitle">Entra para alquilar una bicicleta eléctrica en cualquier estación de la red.</p>
+
+    @if (confirmationSuccessMessage) {
+      <div class="alert alert-success" role="status">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>
+        <span>{{ confirmationSuccessMessage }}</span>
+      </div>
+    }
+
+    <div class="form-group">
+      <label for="login-email">Correo electrónico</label>
+      <div class="input-wrap">
+        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+        <input
+          type="email"
+          id="login-email"
+          formControlName="email"
+          placeholder="tu@correo.es"
+          autocomplete="email"
+          [class.invalid]="f['email'].invalid && f['email'].touched">
+      </div>
+      @if (f['email'].invalid && f['email'].touched) {
+        <span class="error-msg">Introduce un correo electrónico válido.</span>
+      }
+    </div>
+
+    <div class="form-group">
+      <label for="login-password">Contraseña</label>
+      <div class="input-wrap has-action">
+        <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <input
+          [type]="showPwd ? 'text' : 'password'"
+          id="login-password"
+          formControlName="pwd"
+          placeholder="Tu contraseña"
+          autocomplete="current-password"
+          [class.invalid]="f['pwd'].invalid && f['pwd'].touched">
+        <button type="button" class="input-action" (click)="showPwd = !showPwd"
+                [attr.aria-label]="showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+          @if (showPwd) {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>
+          } @else {
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          }
+        </button>
+      </div>
+      @if (f['pwd'].invalid && f['pwd'].touched) {
+        <span class="error-msg">La contraseña es obligatoria.</span>
+      }
+    </div>
+
+    @if (paso2FA) {
+      <div class="form-group">
+        <label for="login-2fa">Código de verificación</label>
+        <div class="input-wrap">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <input id="login-2fa" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                 placeholder="6 dígitos de Google Authenticator" [value]="codigo2FA"
+                 (input)="setCodigo($any($event.target))" autofocus>
+        </div>
+        <span class="hint">Tu cuenta tiene la verificación en dos pasos activada.
+          <button type="button" class="link-btn" (click)="cancelar2FA()">Usar otra cuenta</button></span>
+      </div>
+    }
+
+    <button type="submit" class="btn-submit" [disabled]="loginForm.invalid || isSubmitting">
+      @if (isSubmitting) {
+        <span class="spinner"></span> Iniciando sesión...
+      } @else {
+        Iniciar Sesión
+        <svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      }
+    </button>
+
+    @if (errorMessage) {
+      <div class="alert alert-danger" role="alert">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        <span>{{ errorMessage }}</span>
+      </div>
+    }
+
+    <div class="switch-link-container">
+      <p>
+        <a class="link-btn" routerLink="/new-password">¿Has olvidado tu contraseña?</a>
+      </p>
+      <p>¿Aún no tienes cuenta?
+        <a class="link-btn" routerLink="/registro">Regístrate aquí</a>
+      </p>
+    </div>
+
+  </form>
+</div>

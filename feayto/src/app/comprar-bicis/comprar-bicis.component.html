@@ -1,0 +1,89 @@
+<header class="pg-header">
+  <div>
+    <h1>Comprar bicicletas</h1>
+    <p>Las bicicletas se reservan para tu municipio durante {{ precio?.minutosPreasignacion ?? 30 }} minutos mientras pagas.
+       Al confirmarse el pago pasan a ser tuyas.</p>
+  </div>
+</header>
+
+@if (error) { <div class="msg err" role="alert">{{ error }}</div> }
+
+@switch (paso) {
+  @case ('eleccion') {
+    <div class="pg-grid">
+      <section class="pg-highlight">
+        <span class="chip teal">Precio por bicicleta</span>
+        <div style="font-size:2.4rem;font-weight:800;letter-spacing:-.03em;margin:.4rem 0">
+          {{ (precio?.precioEuros ?? 0) | currency:'EUR':'symbol':'1.0-0':'es' }}
+        </div>
+        <p style="margin:0;color:var(--ink-500);font-size:.9rem">
+          Hay <strong>{{ precio?.libres ?? 0 }}</strong> bicicletas disponibles para comprar.
+        </p>
+      </section>
+
+      <section class="pg-card">
+        <h3>¿Cuántas quieres?</h3>
+        <div class="row" style="margin-bottom:1rem">
+          <button type="button" class="btn-soft" aria-label="Una menos" (click)="cambiar(-1)" [disabled]="cantidad <= 1">−</button>
+          <input type="number" min="1" [max]="precio?.libres ?? 1" [(ngModel)]="cantidad" aria-label="Cantidad"
+                 style="width:80px;padding:.65rem;border:1.5px solid var(--line);border-radius:11px;font:inherit;font-weight:800;text-align:center">
+          <button type="button" class="btn-soft" aria-label="Una más" (click)="cambiar(1)" [disabled]="cantidad >= (precio?.libres ?? 0)">+</button>
+        </div>
+        <div class="row" style="justify-content:space-between;padding:.9rem 0;border-top:1px solid var(--line)">
+          <span style="color:var(--ink-500);font-weight:600">Total</span>
+          <strong style="font-size:1.3rem">{{ total | currency:'EUR':'symbol':'1.0-0':'es' }}</strong>
+        </div>
+        <button type="button" class="btn-primary" style="width:100%" (click)="irAlPago()"
+                [disabled]="procesando || !precio || precio.libres < 1 || cantidad < 1">
+          @if (procesando) { <span class="spinner"></span> Reservando... } @else { Ir al pago }
+        </button>
+      </section>
+    </div>
+  }
+
+  @case ('pago') {
+    <div class="pg-grid">
+      <section class="pg-card">
+        <h3>Resumen</h3>
+        <p style="margin:0 0 .4rem">{{ compra?.cantidad }} bicicletas para {{ compra?.municipio }}</p>
+        <p style="margin:0 0 1rem;font-size:1.6rem;font-weight:800">
+          {{ (prepago?.importeCentimos ?? 0) / 100 | currency:'EUR':'symbol':'1.0-0':'es' }}
+        </p>
+        <div class="msg warn">
+          Reservadas durante <strong>&nbsp;{{ restante }}&nbsp;</strong> minutos más.
+        </div>
+      </section>
+
+      <section class="pg-card">
+        <h3>Datos de la tarjeta</h3>
+        @if (prepago?.simulado) {
+          <div class="msg info">
+            Modo de pruebas: los pagos están simulados porque no hay claves de Stripe configuradas.
+            No se te pedirá ninguna tarjeta.
+          </div>
+        } @else {
+          <div id="card-element" style="padding:.85rem .9rem;border:1.5px solid var(--line);border-radius:11px;background:#fff;margin-bottom:1rem"></div>
+          <p style="margin:0 0 1rem;font-size:.78rem;color:var(--ink-400)">Pago seguro con Stripe. Prueba con la tarjeta 4242 4242 4242 4242.</p>
+        }
+        <div class="row">
+          <button type="button" class="btn-primary" (click)="pagar()" [disabled]="procesando || restante === '0:00'">
+            @if (procesando) { <span class="spinner"></span> Procesando... }
+            @else { Pagar {{ (prepago?.importeCentimos ?? 0) / 100 | currency:'EUR':'symbol':'1.0-0':'es' }} }
+          </button>
+          <button type="button" class="btn-soft" (click)="nueva()" [disabled]="procesando">Cancelar</button>
+        </div>
+      </section>
+    </div>
+  }
+
+  @case ('hecho') {
+    <div class="pg-highlight" style="text-align:center;padding:2.5rem 1rem">
+      <div style="font-size:2.5rem">🎉</div>
+      <h2 style="margin:.4rem 0">¡Compra completada!</h2>
+      <p style="color:var(--ink-500);margin:0 0 1.2rem">
+        {{ compra?.cantidad }} bicicletas ya son de {{ compra?.municipio }}. Ahora ubícalas en tus estaciones.
+      </p>
+      <button type="button" class="btn-soft" (click)="nueva()">Hacer otra compra</button>
+    </div>
+  }
+}

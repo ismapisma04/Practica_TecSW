@@ -1,0 +1,102 @@
+<header class="pg-header">
+  <div>
+    <h1>Estaciones de recarga</h1>
+    <p>Sitúa las estaciones en puntos de interés de {{ info?.municipio ?? 'tu municipio' }} e indica cuántas bicicletas caben en cada una.</p>
+  </div>
+</header>
+
+@if (error) { <div class="msg err" role="alert">{{ error }}</div> }
+@if (ok) { <div class="msg ok" role="status">{{ ok }}</div> }
+
+@if (info && !info.cargado) {
+  <!-- Caso de uso Especificar municipio -->
+  <div class="pg-highlight">
+    <h3 style="margin:0 0 .4rem">Primero, carga los puntos de interés de {{ info.municipio }}</h3>
+    <p style="margin:0 0 1rem;color:var(--ink-500);font-size:.9rem">
+      Las estaciones se ubican sobre direcciones oficiales que se descargan de idee.es. Solo hay que hacerlo una vez.
+      Puede tardar unos segundos.
+    </p>
+    <button type="button" class="btn-primary" (click)="cargarMunicipio()" [disabled]="cargando">
+      @if (cargando) { <span class="spinner"></span> Cargando desde idee.es... } @else { Cargar puntos de interés }
+    </button>
+  </div>
+} @else if (info) {
+  <div class="pg-grid">
+    <!-- Nueva estación -->
+    <section class="pg-card">
+      <h3>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        Nueva estación
+      </h3>
+      <p class="help">{{ info.puntosDeInteres | number }} puntos de interés cargados. Busca una calle y elige el punto.</p>
+
+      <div class="field">
+        <label for="buscar-punto">Buscar dirección</label>
+        <div class="row" style="flex-wrap:nowrap">
+          <input id="buscar-punto" type="search" [(ngModel)]="busqueda" (keyup.enter)="buscar()" placeholder="Ej. Calle Mayor">
+          <button type="button" class="btn-soft" (click)="buscar()" [disabled]="buscando">Buscar</button>
+        </div>
+      </div>
+
+      <div class="list-select" role="listbox" aria-label="Puntos de interés">
+        @for (p of puntos; track p.id) {
+          <button type="button" role="option" [class.active]="seleccionado?.id === p.id"
+                  [attr.aria-selected]="seleccionado?.id === p.id" [disabled]="p.ocupado" (click)="elegir(p)">
+            <span>{{ p.nombre }}</span>
+            @if (p.ocupado) { <span class="chip gray">Ya tiene estación</span> }
+          </button>
+        } @empty {
+          <div class="empty-mini">No hay resultados</div>
+        }
+      </div>
+
+      @if (seleccionado) {
+        <div class="msg info" style="margin-top:1rem">Punto elegido: <strong>{{ seleccionado.nombre }}</strong></div>
+        <div class="row" style="align-items:flex-start">
+          <div class="field" style="flex:1;min-width:140px">
+            <label for="cap">Capacidad (bicicletas)</label>
+            <input id="cap" type="number" min="1" max="100" [(ngModel)]="capacidad">
+          </div>
+          <div class="field" style="flex:2;min-width:180px">
+            <label for="nom">Nombre (opcional)</label>
+            <input id="nom" type="text" [(ngModel)]="nombre" [placeholder]="seleccionado.nombre">
+          </div>
+        </div>
+        <button type="button" class="btn-primary" (click)="crear()" [disabled]="creando || !capacidad || capacidad < 1">
+          @if (creando) { <span class="spinner"></span> } Ubicar estación
+        </button>
+      }
+    </section>
+
+    <!-- Estaciones existentes -->
+    <section class="pg-card">
+      <h3>Estaciones de {{ info.municipio }} <span class="chip teal">{{ estaciones.length }}</span></h3>
+      @if (estaciones.length) {
+        <div class="table-wrap">
+          <table class="pg-table">
+            <thead><tr><th>Estación</th><th>Ocupación</th><th class="num">Disponibles</th></tr></thead>
+            <tbody>
+              @for (e of estaciones; track e.id) {
+                <tr>
+                  <td><strong>{{ e.nombre }}</strong></td>
+                  <td>
+                    <div class="capacity" [title]="e.aparcadas + ' aparcadas, ' + e.enCamino + ' llegando'">
+                      <div class="bar">
+                        <span class="p" [style.width.%]="pct(e.aparcadas, e.capacidad)"></span>
+                        <span class="c" [style.width.%]="pct(e.enCamino, e.capacidad)"></span>
+                      </div>
+                      <small>{{ e.aparcadas + e.enCamino }}/{{ e.capacidad }}</small>
+                    </div>
+                  </td>
+                  <td class="num">{{ e.disponibles }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="empty-mini">Todavía no hay estaciones. Crea la primera a la izquierda.</div>
+      }
+    </section>
+  </div>
+}

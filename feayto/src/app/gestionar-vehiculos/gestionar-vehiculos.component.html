@@ -1,0 +1,69 @@
+<header class="pg-header">
+  <div>
+    <h1>Gestionar vehículos</h1>
+    <p>Marca como no activa una bicicleta averiada o robada y añade una observación. Las no activas no se ofrecen para alquilar.</p>
+  </div>
+  <div class="row" role="tablist" aria-label="Filtro">
+    <button type="button" class="btn-soft btn-sm" [class.on]="filtro === 'todas'" (click)="filtro = 'todas'">Todas · {{ contar('todas') }}</button>
+    <button type="button" class="btn-soft btn-sm" [class.on]="filtro === 'activas'" (click)="filtro = 'activas'">Activas · {{ contar('activas') }}</button>
+    <button type="button" class="btn-soft btn-sm" [class.on]="filtro === 'inactivas'" (click)="filtro = 'inactivas'">No activas · {{ contar('inactivas') }}</button>
+    <button type="button" class="btn-soft btn-sm" [class.on]="filtro === 'ruta'" (click)="filtro = 'ruta'">En ruta · {{ contar('ruta') }}</button>
+  </div>
+</header>
+
+@if (error) { <div class="msg err" role="alert">{{ error }}</div> }
+@if (ok) { <div class="msg ok" role="status">{{ ok }}</div> }
+
+<datalist id="observaciones">
+  @for (s of sugerencias; track s) { <option [value]="s"></option> }
+</datalist>
+
+@if (bicis.length === 0) {
+  <div class="empty-mini">Tu municipio todavía no tiene bicicletas. Cómpralas en «Comprar bicicletas».</div>
+} @else {
+  <div class="table-wrap" style="max-height:none">
+    <table class="pg-table">
+      <thead><tr><th>Bicicleta</th><th>Ubicación</th><th>Batería</th><th>Estado</th><th>Observación</th><th></th></tr></thead>
+      <tbody>
+        @for (b of visibles; track b.id) {
+          <tr>
+            <td><span class="plate">{{ b.matricula }}</span></td>
+            <td>
+              @if (b.alquilada) { <span class="chip amber">En ruta</span> }
+              @else if (b.estacion) { {{ b.estacion }} }
+              @else { <span class="chip gray">Sin ubicar</span> }
+            </td>
+            <td>
+              <span class="battery {{ claseBateria(b.bateria) }}">
+                <span class="bar"><span [style.width.%]="b.bateria"></span></span>
+                <small>{{ b.bateria | number:'1.0-0' }}%</small>
+              </span>
+            </td>
+            @if (editando === b.id) {
+              <td>
+                <label class="row" style="gap:.4rem;font-weight:700;font-size:.85rem;cursor:pointer">
+                  <input type="checkbox" [(ngModel)]="borrador.activo"> Activa
+                </label>
+              </td>
+              <td><input type="text" list="observaciones" [(ngModel)]="borrador.observacion" maxlength="255"
+                         placeholder="Ej. Pinchada" aria-label="Observación"
+                         style="width:100%;padding:.45rem .6rem;border:1.5px solid var(--line);border-radius:9px;font:inherit;font-size:.85rem"></td>
+              <td>
+                <div class="row" style="flex-wrap:nowrap;gap:.4rem">
+                  <button type="button" class="btn-primary btn-sm" (click)="guardar(b)" [disabled]="guardando">Guardar</button>
+                  <button type="button" class="btn-soft btn-sm" (click)="editando = undefined">Cancelar</button>
+                </div>
+              </td>
+            } @else {
+              <td>@if (b.activo) { <span class="chip teal">Activa</span> } @else { <span class="chip red">No activa</span> }</td>
+              <td style="color:var(--ink-500)">{{ b.observacion ?? '—' }}</td>
+              <td><button type="button" class="btn-soft btn-sm" (click)="editar(b)">Editar</button></td>
+            }
+          </tr>
+        } @empty {
+          <tr><td colspan="6"><div class="empty-mini" style="border:none">Ninguna bicicleta con este filtro.</div></td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}

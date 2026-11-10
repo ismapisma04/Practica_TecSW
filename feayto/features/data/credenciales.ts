@@ -20,3 +20,5 @@ export const credenciales: Credencial[] = [
 ];
 
 export const FEAYTO_URL = process.env['FEAYTO_URL'] ?? 'http://localhost:4200';
+
+export const BEUSU_URL = process.env['BEUSU_URL'] ?? 'http://localhost:8080';

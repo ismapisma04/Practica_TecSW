@@ -1,0 +1,70 @@
+<header class="pg-header">
+  <div>
+    <h1>Ubicar bicicletas</h1>
+    <p>Elige una estación y marca las bicicletas de tu municipio que quieres dejar en ella. No se puede superar su capacidad.</p>
+  </div>
+</header>
+
+@if (error) { <div class="msg err" role="alert">{{ error }}</div> }
+@if (ok) { <div class="msg ok" role="status">{{ ok }}</div> }
+
+@if (estaciones.length === 0) {
+  <div class="empty-mini">No hay estaciones. Créalas primero en «Ubicar estaciones».</div>
+} @else {
+  <div class="pg-grid">
+    <section class="pg-card">
+      <h3>1. Estación</h3>
+      <div class="list-select" role="listbox" aria-label="Estaciones">
+        @for (e of estaciones; track e.id) {
+          <button type="button" role="option" [class.active]="estacion?.id === e.id" (click)="elegir(e)">
+            <span>{{ e.nombre }}</span>
+            <span class="chip" [class.teal]="libres(e) > 0" [class.red]="libres(e) <= 0">
+              {{ libres(e) }} {{ libres(e) === 1 ? 'hueco' : 'huecos' }}
+            </span>
+          </button>
+        }
+      </div>
+    </section>
+
+    <section class="pg-card">
+      <h3>2. Bicicletas</h3>
+      @if (!estacion) {
+        <div class="empty-mini">Elige primero una estación.</div>
+      } @else if (candidatas.length === 0) {
+        <div class="empty-mini">No hay bicicletas para mover. Compra bicicletas o libera alguna de otra estación.</div>
+      } @else {
+        <div class="table-wrap">
+          <table class="pg-table">
+            <thead><tr><th></th><th>Bicicleta</th><th>Está en</th><th>Batería</th></tr></thead>
+            <tbody>
+              @for (b of candidatas; track b.id) {
+                <tr [class.selected]="marcadas.has(b.id)" (click)="alternar(b)" style="cursor:pointer">
+                  <td><input type="checkbox" [checked]="marcadas.has(b.id)" (click)="$event.stopPropagation(); alternar(b)" [attr.aria-label]="'Seleccionar ' + b.matricula"></td>
+                  <td><span class="plate">{{ b.matricula }}</span> @if (!b.activo) { <span class="chip red">Inactiva</span> }</td>
+                  <td>@if (b.estacion) { {{ b.estacion }} } @else { <span class="chip gray">Sin ubicar</span> }</td>
+                  <td>
+                    <span class="battery {{ claseBateria(b.bateria) }}">
+                      <span class="bar"><span [style.width.%]="b.bateria"></span></span>
+                      <small>{{ b.bateria | number:'1.0-0' }}%</small>
+                    </span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <div class="row" style="margin-top:1rem;justify-content:space-between">
+          <span style="font-size:.88rem;color:var(--ink-500)">{{ marcadas.size }} seleccionadas · {{ libres(estacion) }} huecos libres</span>
+          <button type="button" class="btn-primary" (click)="ubicar()"
+                  [disabled]="guardando || marcadas.size === 0 || marcadas.size > libres(estacion)">
+            @if (guardando) { <span class="spinner"></span> }
+            Ubicar en {{ estacion.nombre }}
+          </button>
+        </div>
+        @if (marcadas.size > libres(estacion)) {
+          <div class="msg warn">Has marcado más bicicletas de las que caben en la estación.</div>
+        }
+      }
+    </section>
+  </div>
+}

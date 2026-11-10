@@ -7,6 +7,8 @@ import edu.uclm.esi.tysweb.simulador.dto.Instruction;
 public class VehiculoThread implements Runnable {
 
     private static final int INTERVALO_SEGUNDOS = 10;
+    /** Multiplica la distancia recorrida en cada tick (1 = tiempo real). Útil para demos. */
+    public static volatile double factorVelocidad = 1.0;
 
     private final Vehiculo vehiculo;
 
@@ -15,7 +17,7 @@ public class VehiculoThread implements Runnable {
     }
 
     private double metrosPorTick() {
-        return this.vehiculo.getMps() * INTERVALO_SEGUNDOS;
+        return this.vehiculo.getMps() * INTERVALO_SEGUNDOS * factorVelocidad;
     }
 
     @Override

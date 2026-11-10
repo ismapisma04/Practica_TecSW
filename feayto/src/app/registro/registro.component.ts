@@ -33,6 +33,37 @@ export class RegistroComponent {
     pwd2: ['', Validators.required]
   }, { validators: this.passwordMatchValidator });
 
+  /** Mostrar/ocultar las contraseñas (botón del ojo) */
+  showPwd = false;
+  localizando = false;
+  ubicacionError = '';
+
+  /** Rellena latitud y longitud con la posición actual (API Geolocation del navegador). */
+  usarMiUbicacion(): void {
+    this.ubicacionError = '';
+    if (!navigator.geolocation) {
+      this.ubicacionError = 'Tu navegador no permite obtener la ubicación.';
+      return;
+    }
+    this.localizando = true;
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        this.localizando = false;
+        this.registroForm.patchValue({
+          latitud: Number(pos.coords.latitude.toFixed(6)),
+          longitud: Number(pos.coords.longitude.toFixed(6))
+        });
+        this.f['latitud'].markAsTouched();
+        this.f['longitud'].markAsTouched();
+      },
+      () => {
+        this.localizando = false;
+        this.ubicacionError = 'No se ha podido obtener la ubicación. Revisa los permisos del navegador o escríbela a mano.';
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  }
+
   successMessage = '';
   errorMessage = '';
   isSubmitting = false;

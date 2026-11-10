@@ -1,0 +1,183 @@
+@if (usuario$ | async; as usuario) {
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg></span>
+        <span>eBici</span>
+      </div>
+      <div class="user">
+        <span class="hello">Hola, <strong>{{ usuario.nombre }}</strong></span>
+        <button type="button" class="btn-logout" (click)="logout()">Cerrar Sesión</button>
+      </div>
+    </header>
+
+    <main class="content">
+      @if (error) { <div class="msg err" role="alert">{{ error }}</div> }
+      @if (ok) { <div class="msg ok" role="status">{{ ok }}</div> }
+
+      @if (!usuario.cuotaPagada) {
+        <!-- ===================== Cuota de alta (RN-CIU-02) ===================== -->
+        <section class="hero-card">
+          <span class="tag">Último paso</span>
+          <h1>Activa tu cuenta</h1>
+          <p>Para usar el servicio de alquiler hay un pago único de <strong>100&nbsp;€</strong>. Solo se paga una vez.</p>
+
+          @if (!prepago) {
+            <button type="button" class="btn-accent big" (click)="empezarPagoCuota()" [disabled]="pagando">
+              @if (pagando) { <span class="spinner"></span> } Pagar 100 € y activar
+            </button>
+          } @else {
+            <div class="pay-box">
+              @if (prepago.simulado) {
+                <div class="msg info">Modo de pruebas: los pagos están simulados (no hay claves de Stripe). No se pedirá tarjeta.</div>
+              } @else {
+                <div id="card-cuota" class="card-input"></div>
+                <p class="small">Pago seguro con Stripe. Tarjeta de prueba: 4242 4242 4242 4242.</p>
+              }
+              <button type="button" class="btn-primary" (click)="pagarCuota()" [disabled]="pagando">
+                @if (pagando) { <span class="spinner"></span> Procesando... } @else { Confirmar pago de 100 € }
+              </button>
+            </div>
+          }
+        </section>
+      } @else if (alquiler && enCurso) {
+        <!-- ===================== Trayecto en curso ===================== -->
+        <section class="trip">
+          <div class="trip-anim" aria-hidden="true">
+            <div class="road"></div>
+            <div class="rider">🚲</div>
+          </div>
+          <span class="tag">En ruta</span>
+          <h1>Disfruta del paseo</h1>
+          <p>Llevas la bicicleta <span class="plate">{{ alquiler.matricula }}</span>. Al llegar a la estación de destino se devolverá automáticamente.</p>
+          <div class="route">
+            <div><small>Desde</small><strong>{{ alquiler.origen }}</strong></div>
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <div><small>Hasta</small><strong>{{ alquiler.destino }}</strong></div>
+          </div>
+          <p class="small">Salida: {{ alquiler.inicio | date:'HH:mm' }} · Batería al salir: {{ alquiler.bateriaInicial | number:'1.0-0' }}%</p>
+        </section>
+      } @else if (alquiler && alquiler.estado === 'DEVUELTO') {
+        <!-- ===================== Último trayecto terminado ===================== -->
+        <section class="done">
+          <div class="big-emoji">✅</div>
+          <h1>Bicicleta devuelta</h1>
+          <p>Dejaste la <span class="plate">{{ alquiler.matricula }}</span> en <strong>{{ alquiler.destino }}</strong>.</p>
+          <div class="facts">
+            <div><small>Distancia</small><strong>{{ (alquiler.distanciaMetros ?? 0) / 1000 | number:'1.2-2' }} km</strong></div>
+            <div><small>Batería al llegar</small><strong>{{ alquiler.bateriaFinal | number:'1.0-1' }}%</strong></div>
+            <div><small>Llegada</small><strong>{{ alquiler.fin | date:'HH:mm' }}</strong></div>
+          </div>
+          <button type="button" class="btn-primary" (click)="nuevoAlquiler(); localizar()">Alquilar otra bicicleta</button>
+        </section>
+      } @else {
+        <!-- ===================== Alquilar ===================== -->
+        <header class="pg-header">
+          <div>
+            <h1>Alquila una bicicleta</h1>
+            <p>Te localizamos, elegimos la estación más cercana y tú escoges bici y destino.</p>
+          </div>
+        </header>
+
+        <!-- Paso 1: ubicación -->
+        <section class="step" [class.done-step]="posicion">
+          <div class="step-head"><span class="n">1</span><h2>¿Dónde estás?</h2>
+            @if (posicion) {
+              <span class="chip teal">{{ posicion.origen === 'gps' ? 'Tu ubicación' : 'Coordenadas de prueba' }}:
+                {{ posicion.lat | number:'1.4-4' }}, {{ posicion.lon | number:'1.4-4' }}</span>
+            }
+          </div>
+          <div class="row">
+            <button type="button" class="btn-primary" (click)="localizar()" [disabled]="localizando">
+              @if (localizando) { <span class="spinner"></span> Buscándote... }
+              @else {
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="7"/></svg>
+                Usar mi ubicación
+              }
+            </button>
+            <button type="button" class="btn-soft" (click)="usarPrueba = !usarPrueba">
+              {{ usarPrueba ? 'Ocultar' : 'Usar' }} coordenadas de prueba
+            </button>
+          </div>
+          @if (usarPrueba) {
+            <div class="row test-coords">
+              <div class="field"><label for="lat">Latitud</label><input id="lat" type="number" step="any" [(ngModel)]="latPrueba"></div>
+              <div class="field"><label for="lon">Longitud</label><input id="lon" type="number" step="any" [(ngModel)]="lonPrueba"></div>
+              <button type="button" class="btn-soft" (click)="usarCoordenadasPrueba()">Aplicar</button>
+            </div>
+          }
+        </section>
+
+        @if (posicion) {
+          <!-- Paso 2: estación -->
+          <section class="step">
+            <div class="step-head"><span class="n">2</span><h2>Estación</h2></div>
+            @if (estaciones.length === 0) {
+              <div class="empty-mini">No hay estaciones en el sistema todavía.</div>
+            } @else {
+              <div class="cards">
+                @for (e of estaciones; track e.id; let i = $index) {
+                  <button type="button" class="st-card" [class.active]="estacion?.id === e.id" (click)="elegirEstacion(e)">
+                    @if (i === 0) { <span class="near">La más cercana</span> }
+                    <strong>{{ e.nombre }}</strong>
+                    <small>{{ e.municipio }} · a {{ (e.distanciaMetros ?? 0) < 1000 ? ((e.distanciaMetros ?? 0) | number:'1.0-0') + ' m' : (((e.distanciaMetros ?? 0) / 1000) | number:'1.1-1') + ' km' }}</small>
+                    <span class="chip" [class.teal]="e.disponibles > 0" [class.gray]="e.disponibles === 0">
+                      {{ e.disponibles }} {{ e.disponibles === 1 ? 'bici disponible' : 'bicis disponibles' }}
+                    </span>
+                  </button>
+                }
+              </div>
+            }
+          </section>
+        }
+
+        @if (estacion) {
+          <!-- Paso 3: bici -->
+          <section class="step">
+            <div class="step-head"><span class="n">3</span><h2>Bicicleta</h2></div>
+            @if (bicis.length === 0) {
+              <div class="empty-mini">No quedan bicis disponibles en esta estación. Prueba con otra.</div>
+            } @else {
+              <div class="cards">
+                @for (b of bicis; track b.id) {
+                  <button type="button" class="bike-card" [class.active]="bici?.id === b.id" (click)="bici = b">
+                    <span class="plate">{{ b.matricula }}</span>
+                    <span class="battery {{ claseBateria(b.bateria) }}">
+                      <span class="bar"><span [style.width.%]="b.bateria"></span></span>
+                      <small>{{ b.bateria | number:'1.0-0' }}%</small>
+                    </span>
+                    <small class="muted">≈ {{ b.bateria * 0.5 | number:'1.0-0' }} km de autonomía</small>
+                  </button>
+                }
+              </div>
+            }
+          </section>
+
+          <!-- Paso 4: destino -->
+          <section class="step">
+            <div class="step-head"><span class="n">4</span><h2>¿A dónde vas?</h2></div>
+            @if (destinos.length === 0) {
+              <div class="empty-mini">No hay otras estaciones con hueco libre en {{ estacion.municipio }}.</div>
+            } @else {
+              <div class="list-select" role="listbox" aria-label="Estación de destino">
+                @for (d of destinos; track d.id) {
+                  <button type="button" role="option" [class.active]="destino?.id === d.id" (click)="destino = d">
+                    <span>{{ d.nombre }}</span>
+                    <small class="muted">{{ (d.distanciaMetros ?? 0) | number:'1.0-0' }} m</small>
+                  </button>
+                }
+              </div>
+            }
+          </section>
+
+          <div class="cta">
+            <button type="button" class="btn-accent big" (click)="alquilar()" [disabled]="!bici || !destino || alquilando">
+              @if (alquilando) { <span class="spinner"></span> Liberando bicicleta... }
+              @else { Alquilar {{ bici ? bici.matricula : '' }} }
+            </button>
+          </div>
+        }
+      }
+    </main>
+  </div>
+}

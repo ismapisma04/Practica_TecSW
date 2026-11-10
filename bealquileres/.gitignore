@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Secretos locales (no subir)
+src/main/resources/secrets.properties
+secrets.properties

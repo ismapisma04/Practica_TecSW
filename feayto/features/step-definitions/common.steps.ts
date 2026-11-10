@@ -1,13 +1,22 @@
 import { Given, When, Then } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { CustomWorld } from '../support/world';
-import { FEAYTO_URL } from '../data/credenciales';
+import { BEUSU_URL, FEAYTO_URL } from '../data/credenciales';
 import { inicioDeSesionCorrecto } from './inicioDeSesionCorrecto.steps';
 
 Given(
   'que el usuario ha iniciado sesión correctamente',
   async function (this: CustomWorld) {
     await inicioDeSesionCorrecto(this);
+  }
+);
+
+Given(
+  'que se ha preparado el entorno de pruebas',
+  async function () {
+    // Deja el backend en un estado conocido antes del escenario
+    const respuesta = await fetch(`${BEUSU_URL}/test/setup`, { method: 'POST' });
+    assert.ok(respuesta.ok, `POST /test/setup ha fallado con estado ${respuesta.status}`);
   }
 );
 

@@ -1,48 +1,189 @@
 @if (usuario$ | async; as usuario) {
   <div class="app-layout">
-    <header class="app-topbar">
-      <div class="brand-title">
-        <span>Gestión Municipal</span>
-      </div>
-      <div class="user-session">
-        <span class="user-email">Hola, <strong>{{ usuario.nombre }}</strong> ({{ usuario.email }})</span>
-        <button type="button" class="btn-2fa" (click)="open2FAModal()">🛡️ Configurar 2FA</button>
-        <button type="button" class="btn-logout" (click)="logout()">Cerrar Sesión</button>
-      </div>
-    </header>
-  
-    <main class="app-body">
-      @if (mensajeBienvenida) {
-        <div class="alert-bienvenida">{{ mensajeBienvenida }}</div>
-      }
 
-      <h1>Opciones</h1>
-  
-      <ol class="options-list">
-        <li [class.active-item]="selectedOption === 1"><button type="button" class="option-btn" (click)="select(1)">Crear vehículos</button></li>
-        <li [class.active-item]="selectedOption === 2"><button type="button" class="option-btn" (click)="select(2)">Ubicar estaciones</button></li>
-        <li [class.active-item]="selectedOption === 3"><button type="button" class="option-btn" (click)="select(3)">Gestionar estación</button></li>
-        <li [class.active-item]="selectedOption === 4"><button type="button" class="option-btn" (click)="select(4)">Gestionar vehículos</button></li>
-        <li [class.active-item]="selectedOption === 5"><button type="button" class="option-btn" (click)="select(5)">Gestionar tráfico</button></li>
-      </ol>
-  
-      @if (selectedOption === 1) {
-        <app-crear-vehiculos></app-crear-vehiculos>
-      }
-  
-      @if (selectedOption === 5) {
-        <app-mapa></app-mapa>
-      }
+    <!-- ================= Barra lateral ================= -->
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <span class="sb-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+        </span>
+        <div>
+          eBici
+          <small>Gestión Municipal</small>
+        </div>
+      </div>
+
+      <nav class="sb-nav" aria-label="Opciones">
+        <h1 class="sb-title">Opciones</h1>
+
+        <button type="button" class="sb-item sb-home" [class.active]="selectedOption === 0" (click)="select(0)">
+          <span class="sb-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/></svg>
+          </span>
+          <span class="sb-text"><strong>Inicio</strong></span>
+        </button>
+
+        @for (op of opciones; track op.id) {
+          <button type="button" class="sb-item option-btn" [class.active]="selectedOption === op.id" (click)="select(op.id)">
+            <span class="sb-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                @for (d of op.icon; track $index) { <path [attr.d]="d"/> }
+              </svg>
+            </span>
+            <span class="sb-text">
+              <strong>{{ op.titulo }}</strong>
+              <small aria-hidden="true">{{ op.disponible ? op.descripcion : 'Próximamente' }}</small>
+            </span>
+            @if (!op.disponible) { <span class="sb-badge" aria-hidden="true" title="Próximamente"></span> }
+          </button>
+        }
+      </nav>
+
+      <div class="sb-user">
+        <div class="sb-user-info">
+          <span class="avatar">{{ iniciales(usuario.nombre, usuario.apellidos) }}</span>
+          <div class="who">
+            <strong>{{ usuario.nombre }} {{ usuario.apellidos }}</strong>
+            <span class="user-email">{{ usuario.email }}</span>
+          </div>
+        </div>
+        <div class="sb-user-actions">
+          <button type="button" class="btn-2fa" (click)="open2FAModal()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            Configurar 2FA
+          </button>
+          <button type="button" class="btn-logout" (click)="logout()">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
+            Cerrar Sesión
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ================= Contenido ================= -->
+    <main class="app-main">
+      <header class="app-topbar">
+        <div class="crumbs">
+          <span>Panel</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          <strong>{{ opcionActual?.titulo ?? 'Inicio' }}</strong>
+        </div>
+        <div class="topbar-right">
+          <span class="chip-municipio">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+            {{ usuario.municipio }}
+          </span>
+          <span class="greeting">Hola, <strong>{{ usuario.nombre }}</strong></span>
+        </div>
+      </header>
+
+      <div class="app-body">
+        @if (mensajeBienvenida) {
+          <div class="alert-bienvenida" role="status">
+            <span class="wave">👋</span>
+            <span>{{ mensajeBienvenida }}</span>
+            <button type="button" class="close" aria-label="Cerrar aviso" (click)="cerrarBienvenida()">&times;</button>
+          </div>
+        }
+
+        @switch (selectedOption) {
+          @case (0) {
+            <!-- ===== Inicio ===== -->
+            <section class="welcome">
+              <div class="welcome-copy">
+                <span class="welcome-date">{{ hoy | date:'EEEE, d MMMM y' }}</span>
+                <h2>Bienvenido/a, {{ usuario.nombre }}</h2>
+                <p>Desde aquí gestionas la flota de bicicletas eléctricas de <strong>{{ usuario.municipio }}</strong>. Elige una opción en el menú para empezar.</p>
+              </div>
+              <svg class="welcome-art" viewBox="0 0 200 120" fill="none" aria-hidden="true">
+                <circle cx="52" cy="82" r="28" stroke="#ecfeff" stroke-width="5"/>
+                <circle cx="150" cy="82" r="28" stroke="#ecfeff" stroke-width="5"/>
+                <path d="M52 82h38l36-38H80zM90 82 74 34M126 44l24 38M126 44l6-16" stroke="#fbbf24" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M64 28h22M124 24h18" stroke="#ecfeff" stroke-width="6" stroke-linecap="round"/>
+              </svg>
+            </section>
+
+            <div class="info-grid">
+              <article class="info-card">
+                <span class="info-icon teal">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"/></svg>
+                </span>
+                <span class="info-label">Tu municipio</span>
+                <strong class="info-value">{{ usuario.municipio }}</strong>
+                <span class="info-sub">{{ usuario.latitud | number:'1.4-4' }}, {{ usuario.longitud | number:'1.4-4' }}</span>
+              </article>
+              <article class="info-card">
+                <span class="info-icon amber">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+                </span>
+                <span class="info-label">Tu cuenta</span>
+                <strong class="info-value">{{ usuario.nombre }} {{ usuario.apellidos }}</strong>
+                <span class="info-sub">{{ usuario.email }}</span>
+              </article>
+              <article class="info-card">
+                <span class="info-icon violet">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                </span>
+                <span class="info-label">Seguridad</span>
+                <strong class="info-value">Verificación en dos pasos</strong>
+                <span class="info-sub">Actívala desde el menú lateral con Google Authenticator.</span>
+              </article>
+            </div>
+
+            <section class="steps-card">
+              <h3>Primeros pasos</h3>
+              <ol class="steps">
+                <li><span class="n">1</span><div><strong>Ubica estaciones</strong><span>Carga los puntos de interés de tu municipio y sitúa los puntos de recarga.</span></div></li>
+                <li><span class="n">2</span><div><strong>Compra bicicletas</strong><span>Resérvalas y paga con tarjeta; quedan asignadas a tu municipio.</span></div></li>
+                <li><span class="n">3</span><div><strong>Ubícalas y sigue el tráfico</strong><span>Déjalas en las estaciones y míralas moverse en el mapa.</span></div></li>
+              </ol>
+            </section>
+          }
+          @case (1) {
+            <section class="panel"><app-crear-vehiculos></app-crear-vehiculos></section>
+          }
+          @case (2) {
+            <section class="panel"><app-ubicar-estaciones></app-ubicar-estaciones></section>
+          }
+          @case (3) {
+            <section class="panel"><app-comprar-bicis></app-comprar-bicis></section>
+          }
+          @case (4) {
+            <section class="panel"><app-ubicar-bicis></app-ubicar-bicis></section>
+          }
+          @case (5) {
+            <section class="panel"><app-gestionar-vehiculos></app-gestionar-vehiculos></section>
+          }
+          @case (6) {
+            <section class="panel"><app-mapa></app-mapa></section>
+          }
+          @default {
+            <section class="panel empty-state">
+              <span class="empty-icon">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  @for (d of opcionActual?.icon ?? []; track $index) { <path [attr.d]="d"/> }
+                </svg>
+              </span>
+              <h2>{{ opcionActual?.titulo }}</h2>
+              <p>Esta funcionalidad estará disponible muy pronto.</p>
+              <span class="soon-tag">En desarrollo</span>
+            </section>
+          }
+        }
+      </div>
     </main>
   </div>
 }
 
 @if (show2FAModal) {
   <div class="modal-backdrop" (click)="close2FAModal()">
-    <div class="modal-content" (click)="$event.stopPropagation()">
+    <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="titulo-2fa" (click)="$event.stopPropagation()">
       <div class="modal-header">
-        <h2>🛡️ Configurar 2FA (Google Authenticator)</h2>
-        <button type="button" class="modal-close-btn" (click)="close2FAModal()">&times;</button>
+        <span class="modal-icon">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        </span>
+        <h2 id="titulo-2fa">Verificación en dos pasos</h2>
+        <button type="button" class="modal-close-btn" aria-label="Cerrar" (click)="close2FAModal()">&times;</button>
       </div>
 
       <div class="modal-body">
@@ -54,15 +195,11 @@
         }
 
         @if (twoFaError) {
-          <div class="alert alert-error">
-            {{ twoFaError }}
-          </div>
+          <div class="alert alert-error">{{ twoFaError }}</div>
         }
 
         @if (twoFaSuccess) {
-          <div class="alert alert-success">
-            {{ twoFaSuccess }}
-          </div>
+          <div class="alert alert-success">{{ twoFaSuccess }}</div>
         }
 
         @if (twoFaQrUrl && !twoFaSuccess) {
@@ -79,20 +216,21 @@
             <p class="qr-subtext">3. Introduce el código temporal de 6 dígitos que muestra tu móvil:</p>
 
             <div class="code-input-group">
-              <input 
-                type="text" 
-                [(ngModel)]="twoFaInputCode" 
-                placeholder="Ej: 123456" 
+              <input
+                type="text"
+                [(ngModel)]="twoFaInputCode"
+                placeholder="123456"
                 maxlength="6"
+                inputmode="numeric"
                 class="code-input"
                 (keyup.enter)="confirmar2FACode()"
               />
-              <button 
-                type="button" 
-                class="btn-confirm-2fa" 
+              <button
+                type="button"
+                class="btn-confirm-2fa"
                 [disabled]="twoFaLoading || twoFaInputCode.length !== 6"
                 (click)="confirmar2FACode()">
-                Confirmar y Activar
+                Confirmar y activar
               </button>
             </div>
           </div>

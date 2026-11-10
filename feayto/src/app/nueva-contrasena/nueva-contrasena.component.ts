@@ -42,6 +42,9 @@ export class NuevaContrasenaComponent implements OnInit {
 
   ngOnInit(): void {
     this.token = this.route.snapshot.queryParamMap.get('token');
+    // beusu redirige con ?invalid=true si el enlace caducó o no existe (sin decir cuál)
+    if (this.route.snapshot.queryParamMap.get('invalid') === 'true')
+      this.errorMessage = 'El enlace ha caducado o no existe. Solicita un nuevo cambio de contraseña.';
   }
 
   solicitar(): void {

@@ -1,0 +1,57 @@
+<div class="form-container">
+  @if (!token) {
+    <form [formGroup]="solicitudForm" (ngSubmit)="solicitar()" class="login-card">
+      <div class="card-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M15 8l2 2"/></svg>
+      </div>
+      <h2>Recuperar contraseña</h2>
+      <p class="subtitle">Introduce tu correo y te enviaremos un enlace para crear una nueva contraseña</p>
+
+      <div class="form-group">
+        <label for="reset-email">Correo Electrónico</label>
+        <input type="email" id="reset-email" formControlName="email" placeholder="tu@correo.es">
+      </div>
+
+      <button type="submit" class="btn-submit" [disabled]="solicitudForm.invalid || isSubmitting">Enviar enlace</button>
+
+      @if (errorMessage) {
+        <div class="alert alert-danger" role="alert">{{ errorMessage }}</div>
+      }
+
+      @if (mensaje) {
+        <div class="alert alert-success" role="status">{{ mensaje }}</div>
+      }
+
+      <div class="switch-link-container">
+        <p><a class="link-btn" routerLink="/login">Volver a iniciar sesión</a></p>
+      </div>
+    </form>
+  } @else {
+    <form [formGroup]="nuevaForm" (ngSubmit)="cambiar()" class="login-card">
+      <div class="card-icon">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      </div>
+      <h2>Nueva contraseña</h2>
+      <p class="subtitle">Mínimo 8 caracteres, con al menos una mayúscula, una minúscula y un número</p>
+
+      <div class="form-group">
+        <label for="new-pwd1">Nueva contraseña</label>
+        <input type="password" id="new-pwd1" formControlName="password" placeholder="••••••••">
+      </div>
+
+      <div class="form-group">
+        <label for="new-pwd2">Confirmar contraseña</label>
+        <input type="password" id="new-pwd2" formControlName="passwordConfirmation" placeholder="••••••••">
+        @if (nuevaForm.hasError('passwordMismatch') && nuevaForm.get('passwordConfirmation')?.touched) {
+          <span class="error-msg">Las contraseñas no coinciden.</span>
+        }
+      </div>
+
+      <button type="submit" class="btn-submit" [disabled]="nuevaForm.invalid || isSubmitting">Cambiar contraseña</button>
+
+      @if (errorMessage) {
+        <div class="alert alert-danger" role="alert">{{ errorMessage }}</div>
+      }
+    </form>
+  }
+</div>

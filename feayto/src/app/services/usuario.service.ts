@@ -17,9 +17,12 @@ export interface RegistroRequest {
 
 /** Respuesta de POST /users/login */
 export interface LoginResponse {
-  sessionToken: string;
+  sessionToken: string | null;
   nombre: string;
   email: string;
+  tipo: 'EMPLEADO' | 'CIUDADANO';
+  /** La cuenta tiene 2FA: hay que repetir el login con el código */
+  requires2FA: boolean;
 }
 
 /** Usuario certificado por beusu (GET /users/validateSession) */
@@ -30,6 +33,9 @@ export interface UsuarioSesion {
   municipio: string;
   latitud: number;
   longitud: number;
+  tipo: 'EMPLEADO' | 'CIUDADANO';
+  cuotaPagada: boolean;
+  fa2Activado: boolean;
 }
 
 /**
@@ -85,9 +91,10 @@ export class UsuarioService {
   // ---------- Sesión ----------
 
   /** Login (RT-AUT-01): beusu devuelve el token, que se guarda en cookie, y se valida la sesión. */
-  public login(email: string, pwd: string): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${this.apiUrl}/login`, { email, password: pwd }).pipe(
+  public login(email: string, pwd: string, code?: number): Observable<LoginResponse> {
+    return this.http.post<LoginResponse>(`${this.apiUrl}/login`, { email, password: pwd, code }).pipe(
       tap(res => {
+        if (!res.sessionToken) return; // falta el código 2FA
         this.setCookie('sessionToken', res.sessionToken);
         this.setCookie('nombre', res.nombre);
         this.mensajeBienvenida = `¡Bienvenido/a de nuevo, ${res.nombre}!`;

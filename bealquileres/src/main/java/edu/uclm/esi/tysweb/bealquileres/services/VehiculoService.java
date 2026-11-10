@@ -3,57 +3,61 @@ package edu.uclm.esi.tysweb.bealquileres.services;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
-import edu.uclm.esi.tysweb.bealquileres.dao.MunicipioDao;
 import edu.uclm.esi.tysweb.bealquileres.dao.VehiculoDao;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.EstadoVehiculoRequest;
 import edu.uclm.esi.tysweb.bealquileres.dto.VehiculoDto;
 import edu.uclm.esi.tysweb.bealquileres.model.Vehiculo;
-import edu.uclm.esi.tysweb.bealquileres.model.Municipio;
 
-@Service 
+@Service
 public class VehiculoService {
 
-    @Autowired 
-    private VehiculoDao dao;
+    private final VehiculoDao dao;
+
+    public VehiculoService(VehiculoDao dao) {
+        this.dao = dao;
+    }
 
     public void createVehicles(Integer numberOfVehicles) {
         List<Vehiculo> vehiculos = new ArrayList<>();
-        for (int i=0; i<numberOfVehicles; i++)
+        for (int i = 0; i < numberOfVehicles; i++)
             vehiculos.add(new Vehiculo());
         this.dao.saveAll(vehiculos);
     }
 
     public List<VehiculoDto> getVehiculos() {
-        return this.dao.findAll().stream()
-            .map(v -> new VehiculoDto(v.getId(), v.getMatricula(),
-                v.getLatitud(), v.getLongitud(), v.getDistanciaTotal(), v.getBateria(),
-                v.getActivo(), v.getMunicipio()!=null ? v.getMunicipio().getName() : null
-                )).toList();
+        return this.dao.findAll().stream().map(VehiculoDto::of).toList();
     }
 
-    @Autowired 
-    private MunicipioDao municipioDao;
+    /** Bicicletas de mi municipio (preasignadas incluidas, marcadas como tales). */
+    public List<VehiculoDto> delMunicipio(String municipio) {
+        return this.dao.findByMunicipio(municipio).stream().map(VehiculoDto::of).toList();
+    }
 
+    /**
+     * Gestionar bicicleta (RN-BIC-04): estado activo/no activo y observación
+     * (pinchada, robada...). Ortogonal a su ubicación física (sección 4.3).
+     */
     @Transactional
-    public void asociarMunicipio(Long vehiculoId, String municipioName) {
-        Municipio municipio = this.municipioDao.findByName(municipioName);
-        if (municipio==null) {
-            // RN-MUN-01: los puntos de interés del municipio deben estar cargados
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "El municipio " + municipioName + " todavía no está cargado");
+    public VehiculoDto cambiarEstado(String municipio, Long id, EstadoVehiculoRequest req) {
+        Vehiculo v = dao.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La bicicleta no existe"));
+        if (v.getMunicipio() == null || !v.getMunicipio().getName().equals(municipio))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La bicicleta no pertenece a tu municipio");
+        if (!v.isAsignadaDefinitiva())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La bicicleta está pendiente de pago");
+        if (req.activo() != null)
+            v.setActivo(req.activo());
+        if (req.observacion() != null) {
+            String obs = req.observacion().trim();
+            if (obs.length() > 255)
+                throw new IllegalArgumentException("La observación no puede superar 255 caracteres");
+            v.setObservacion(obs.isEmpty() ? null : obs);
         }
-        if (this.dao.asignarSiLibre(vehiculoId, municipio) == 1)
-            return;
-        // No se ha actualizado nada: o no existe o ya tenía municipio
-        if (!this.dao.existsById(vehiculoId))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Vehículo no encontrado");
-        throw new ResponseStatusException(HttpStatus.CONFLICT,
-            "El vehículo ya está asignado a un municipio");
+        return VehiculoDto.of(dao.save(v));
     }
-
 }

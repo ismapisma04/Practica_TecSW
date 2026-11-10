@@ -13,9 +13,15 @@ export const authGuard: CanActivateFn = () => {
   const usuarioService = inject(UsuarioService);
   const router = inject(Router);
 
-  // 1. Usuario ya en memoria reactiva: adelante
-  if (usuarioService.getUsuarioActual()) {
-    return true;
+  // Esta aplicación es solo para empleados: con otro tipo de cuenta, fuera
+  const permitido = (u: { tipo?: string } | null) => !!u && u.tipo === 'EMPLEADO';
+
+  // 1. Usuario ya en memoria reactiva: adelante si es del tipo correcto
+  const actual = usuarioService.getUsuarioActual();
+  if (actual) {
+    if (permitido(actual)) return true;
+    usuarioService.limpiarSesion();
+    return router.createUrlTree(['/login']);
   }
 
   // 2. Hay token y el backend lo está validando (F5): esperamos su respuesta
@@ -23,7 +29,11 @@ export const authGuard: CanActivateFn = () => {
     return usuarioService.usuario$.pipe(
       filter(() => !usuarioService.isCheckingSession),
       take(1),
-      map(u => (u ? true : router.createUrlTree(['/login'])))
+      map(u => {
+        if (permitido(u)) return true;
+        if (u) usuarioService.limpiarSesion();
+        return router.createUrlTree(['/login']);
+      })
     );
   }
 

@@ -1,0 +1,110 @@
+<div class="form-container">
+  <form [formGroup]="registroForm" (ngSubmit)="onSubmit()" class="registro-card" novalidate>
+
+    <div class="card-icon">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>
+      </svg>
+    </div>
+    <h2>Crea tu cuenta</h2>
+    <p class="subtitle">Crea tu cuenta de ciudadano. Te enviaremos un correo para confirmarla y después podrás activar el servicio con un pago único de 100&nbsp;€.</p>
+
+    <!-- ===== 1. Datos personales ===== -->
+    <fieldset class="form-section">
+      <legend><span class="step">1</span> Tus datos</legend>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="nombre">Nombre</label>
+          <input type="text" id="nombre" formControlName="nombre" placeholder="Juan" autocomplete="given-name"
+                 [class.invalid]="f['nombre'].invalid && f['nombre'].touched">
+          <span class="error-msg" *ngIf="f['nombre'].invalid && f['nombre'].touched">El nombre es obligatorio.</span>
+        </div>
+
+        <div class="form-group">
+          <label for="apellidos">Apellidos</label>
+          <input type="text" id="apellidos" formControlName="apellidos" placeholder="Pérez Gómez" autocomplete="family-name"
+                 [class.invalid]="f['apellidos'].invalid && f['apellidos'].touched">
+          <span class="error-msg" *ngIf="f['apellidos'].invalid && f['apellidos'].touched">Los apellidos son obligatorios.</span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="email">Correo electrónico</label>
+        <div class="input-wrap">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+          <input type="email" id="email" formControlName="email" placeholder="tu@correo.es" autocomplete="email"
+                 [class.invalid]="f['email'].invalid && f['email'].touched">
+        </div>
+        <span class="error-msg" *ngIf="f['email'].invalid && f['email'].touched">Introduce un correo válido.</span>
+      </div>
+    </fieldset>
+
+    <!-- ===== 3. Seguridad ===== -->
+    <fieldset class="form-section">
+      <legend><span class="step">2</span> Seguridad</legend>
+
+      <div class="form-group">
+        <label for="pwd1">Contraseña</label>
+        <div class="input-wrap has-action">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <input [type]="showPwd ? 'text' : 'password'" id="pwd1" formControlName="pwd1" placeholder="Mínimo 8 caracteres" autocomplete="new-password"
+                 [class.invalid]="f['pwd1'].invalid && f['pwd1'].touched">
+          <button type="button" class="input-action" (click)="showPwd = !showPwd"
+                  [attr.aria-label]="showPwd ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+            @if (showPwd) {
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8"/><path d="M9.9 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.3 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/></svg>
+            } @else {
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+            }
+          </button>
+        </div>
+        <span class="error-msg" *ngIf="f['pwd1'].invalid && f['pwd1'].touched">Mínimo 8 caracteres, con al menos 1 mayúscula, 1 minúscula y 1 número.</span>
+        <span class="hint" *ngIf="!(f['pwd1'].invalid && f['pwd1'].touched)">Usa al menos 8 caracteres con mayúsculas, minúsculas y números.</span>
+      </div>
+
+      <div class="form-group">
+        <label for="pwd2">Confirmar contraseña</label>
+        <div class="input-wrap">
+          <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          <input [type]="showPwd ? 'text' : 'password'" id="pwd2" formControlName="pwd2" placeholder="Repite la contraseña" autocomplete="new-password"
+                 [class.invalid]="(f['pwd2'].invalid || registroForm.hasError('passwordMismatch')) && f['pwd2'].touched">
+        </div>
+        <span class="error-msg" *ngIf="(f['pwd2'].invalid || registroForm.hasError('passwordMismatch')) && f['pwd2'].touched">Las contraseñas no coinciden.</span>
+      </div>
+    </fieldset>
+
+    <button type="submit" class="btn-submit" [disabled]="registroForm.invalid || isSubmitting">
+      @if (isSubmitting) {
+        <span class="spinner"></span> Registrando...
+      } @else {
+        Registrar cuenta
+        <svg class="arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      }
+    </button>
+
+    @if (successMessage) {
+      <div class="alert alert-success" role="status">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>
+        <div>
+          <p>{{ successMessage }}</p>
+          <button type="button" class="btn-action-login" (click)="irALogin()">Ir a Iniciar Sesión</button>
+        </div>
+      </div>
+    }
+
+    @if (errorMessage) {
+      <div class="alert alert-danger" role="alert">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+        <span>{{ errorMessage }}</span>
+      </div>
+    }
+
+    <div class="switch-link-container">
+      <p>¿Ya tienes una cuenta o ya confirmaste tu correo?
+        <button type="button" class="link-btn" (click)="irALogin()">Inicia sesión aquí</button>
+      </p>
+    </div>
+
+  </form>
+</div>

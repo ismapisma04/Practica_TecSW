@@ -19,6 +19,11 @@ public class Vehiculo {
     private Double distanciaRecorrida = 0.0;
     private int matricula;
     private double kmh;
+    /** RN-BIC-01/02: 100 % de batería = 50 km; se descuenta según la distancia recorrida */
+    public static final double METROS_POR_PORCENTAJE = 50_000.0 / 100.0;
+    private double bateria = 100.0;
+    /** Solo en bicis alquiladas: al llegar se notifica a bealquileres (caso de uso Dejar) */
+    private Long alquilerId;
 
     public Vehiculo(int matricula, Feature origen, Feature destino) {
         this.matricula = matricula;
@@ -87,7 +92,13 @@ public class Vehiculo {
 
     public void addDistanciaRecorrida(double metros) {
         this.distanciaRecorrida += metros;
+        this.bateria = Math.max(0, this.bateria - metros / METROS_POR_PORCENTAJE);
     }
+
+    public double getBateria() { return bateria; }
+    public void setBateria(double bateria) { this.bateria = bateria; }
+    public Long getAlquilerId() { return alquilerId; }
+    public void setAlquilerId(Long alquilerId) { this.alquilerId = alquilerId; }
 
     public int getMatricula() {
         return matricula;

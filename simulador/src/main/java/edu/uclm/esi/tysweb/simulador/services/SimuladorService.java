@@ -11,6 +11,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import edu.uclm.esi.tysweb.simulador.dto.RutaAlquilerRequest;
+import edu.uclm.esi.tysweb.simulador.model.VehiculoThread;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -37,8 +40,47 @@ public class SimuladorService {
     @Autowired
     private FeatureDao featureDao;
 
-    // Varios hilos generan bicicletas a la vez: el contador debe ser atómico
-    private final AtomicInteger ultimaMatricula = new AtomicInteger(1);
+    @Autowired
+    private BealquileresNotifier bealquileres;
+
+    // Varios hilos generan bicicletas a la vez: el contador debe ser atómico.
+    // Empieza en 9001 para no confundirse con las bicis reales (su matrícula es su id)
+    private final AtomicInteger ultimaMatricula = new AtomicInteger(9001);
+
+    @Value("${simulador.factor-velocidad:1}")
+    public void setFactorVelocidad(double factor) {
+        VehiculoThread.factorVelocidad = factor <= 0 ? 1 : factor;
+    }
+
+    /**
+     * Paso 8 de Alquilar: pone en marcha la bici alquilada desde su estación hasta la
+     * de destino. Al llegar se notifica a bealquileres (caso de uso Dejar).
+     */
+    public void iniciarAlquiler(RutaAlquilerRequest req) {
+        if (req == null || req.alquilerId() == null || req.origen() == null || req.destino() == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Datos del trayecto incompletos");
+        Feature origen = punto(req.origen());
+        Feature destino = punto(req.destino());
+        RouteResponse ruta = getRoute(origen, destino); // RouteException -> 502
+        VehiculoList vehiculos = this.getVehiculosEnCiudad(req.municipio());
+        Vehiculo v = new Vehiculo((int) req.matricula(), origen, destino);
+        v.setAlquilerId(req.alquilerId());
+        v.setBateria(req.bateria() == null ? 100 : req.bateria());
+        v.setRuta(ruta.instructionsData().instruction());
+        vehiculos.add(v);
+        v.arrancar(() -> {
+            vehiculos.remove(v);
+            bealquileres.dejar(req.alquilerId(), v.getDistanciaRecorrida(), v.getBateria());
+        });
+    }
+
+    private static Feature punto(RutaAlquilerRequest.Punto p) {
+        Feature f = new Feature();
+        f.setLatitude(p.latitud());
+        f.setLongitude(p.longitud());
+        f.setName(p.nombre());
+        return f;
+    }
     private final Map<String, Boolean> simulacionesActivas = new ConcurrentHashMap<>();
     private final static int MAX = 20;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
@@ -153,7 +195,7 @@ public class SimuladorService {
                         v.getOrigen().getLatitude(), v.getOrigen().getLongitude(), v.getOrigen().getName(),
                         v.getDestino().getLatitude(), v.getDestino().getLongitude(), v.getDestino().getName(),
                         v.getCurrentLatitude(), v.getCurrentLongitude(), v.getCurrentStreet(),
-                        v.getKmh(), v.getDistanciaRecorrida()))
+                        v.getKmh(), v.getDistanciaRecorrida(), v.getBateria(), v.getAlquilerId()))
                 .toList();
     }
 

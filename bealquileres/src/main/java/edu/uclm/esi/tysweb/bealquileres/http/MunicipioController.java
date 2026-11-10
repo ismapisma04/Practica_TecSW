@@ -13,6 +13,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import edu.uclm.esi.tysweb.bealquileres.auth.AuthInterceptor;
+import edu.uclm.esi.tysweb.bealquileres.auth.Roles;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.MunicipioInfoDto;
+import edu.uclm.esi.tysweb.bealquileres.services.EstacionService;
 import edu.uclm.esi.tysweb.bealquileres.dto.UsuarioSesionDto;
 import edu.uclm.esi.tysweb.bealquileres.model.Municipio;
 import edu.uclm.esi.tysweb.bealquileres.services.MunicipioService;
@@ -29,9 +32,17 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class MunicipioController {
 
     private final MunicipioService municipioService;
+    private final EstacionService estacionService;
 
-    public MunicipioController(MunicipioService municipioService) {
+    public MunicipioController(MunicipioService municipioService, EstacionService estacionService) {
         this.municipioService = municipioService;
+        this.estacionService = estacionService;
+    }
+
+    @GetMapping("/mio")
+    @Operation(summary = "Municipio del empleado y si sus puntos de interés están cargados")
+    public MunicipioInfoDto mio(@RequestAttribute(AuthInterceptor.USUARIO) UsuarioSesionDto usuario) {
+        return estacionService.info(Roles.municipioDeEmpleado(usuario), usuario.latitud(), usuario.longitud());
     }
 
     @GetMapping("/getNumeroDeDirecciones")
@@ -52,6 +63,7 @@ public class MunicipioController {
             @RequestParam(required = false) @Parameter(description = "Número de direcciones a cargar (todas por defecto, con tope configurable)") Integer limit,
             @RequestParam(required = false) @Parameter(description = "Notificar progreso por SSE") Boolean progress,
             @RequestAttribute(AuthInterceptor.USUARIO) UsuarioSesionDto usuario) {
+        Roles.municipioDeEmpleado(usuario);
         int cargados = municipioService.load(usuario, offset, limit, progress);
         return Map.of("municipio", usuario.municipio(), "puntosDeInteres", cargados);
     }
