@@ -49,7 +49,7 @@ public class VehiculoController {
         if (numberOfVehicles == null || numberOfVehicles < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El número de vehículos debe ser al menos 1");
         if (numberOfVehicles > 5)
-            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Demasiados vehículos. Se admiten hasta 5");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Demasiados vehículos. Se admiten hasta 5");
         this.service.createVehicles(numberOfVehicles);
     }
 
