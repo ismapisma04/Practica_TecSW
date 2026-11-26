@@ -93,12 +93,25 @@ public class AlquilerService {
         Estacion origen = v.getEstacion();
         if (origen == null || v.isAlquilada() || !Boolean.TRUE.equals(v.getActivo()) || !v.isAsignadaDefinitiva())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La bicicleta no está disponible");
-
-        // El destino se bloquea para que nadie ocupe a la vez su último hueco (RC-CON-02)
-        Estacion destino = estacionDao.findByIdParaActualizar(destinoId == null ? -1 : destinoId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La estación de destino no existe"));
-        if (destino.getId().equals(origen.getId()))
+        if (destinoId == null)
+            throw new IllegalArgumentException("Falta la estación de destino");
+        if (destinoId.equals(origen.getId()))
             throw new IllegalArgumentException("El destino debe ser distinto de la estación de origen");
+
+        /*
+         * Se bloquean (SELECT ... FOR UPDATE) origen y destino, SIEMPRE en orden de id.
+         * - El destino, para que nadie ocupe a la vez su último hueco (RC-CON-02).
+         * - El origen, porque el INSERT del alquiler comprueba su clave foránea y MySQL
+         *   pide un bloqueo sobre esa fila. Sin el orden fijo, un alquiler A->B y otro
+         *   B->A simultáneos se esperaban mutuamente (interbloqueo detectado con JMeter).
+         */
+        Long primero = Math.min(origen.getId(), destinoId);
+        Long segundo = Math.max(origen.getId(), destinoId);
+        Estacion e1 = estacionDao.findByIdParaActualizar(primero).orElse(null);
+        Estacion e2 = estacionDao.findByIdParaActualizar(segundo).orElse(null);
+        Estacion destino = destinoId.equals(primero) ? e1 : e2;
+        if (destino == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "La estación de destino no existe");
         if (!destino.getMunicipio().getId().equals(origen.getMunicipio().getId()))
             throw new IllegalArgumentException("El destino debe estar en el mismo municipio");
         if (estacionService.ocupacion(destino) >= destino.getCapacidad())

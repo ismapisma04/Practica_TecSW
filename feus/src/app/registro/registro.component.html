@@ -74,6 +74,14 @@
       </div>
     </fieldset>
 
+    <!-- ===== 3. Firma ===== -->
+    <fieldset class="form-section">
+      <legend><span class="step">3</span> Tu firma</legend>
+      <p class="hint">Firma con el ratón o con el dedo. La guardaremos y la verás cada vez que inicies sesión.</p>
+      <app-firma-pad (firmaChange)="onFirma($event)" />
+      <span class="error-msg" *ngIf="f['firma'].invalid && f['firma'].touched">La firma es obligatoria.</span>
+    </fieldset>
+
     <button type="submit" class="btn-submit" [disabled]="registroForm.invalid || isSubmitting">
       @if (isSubmitting) {
         <span class="spinner"></span> Registrando...

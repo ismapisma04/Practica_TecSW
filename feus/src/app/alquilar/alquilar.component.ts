@@ -2,6 +2,7 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { AsyncPipe, DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
+import { DomSanitizer, SafeUrl } from '@angular/platform-browser';
 import { firstValueFrom } from 'rxjs';
 import { UsuarioService } from '../services/usuario.service';
 import { PagoService } from '../services/pago.service';
@@ -25,6 +26,7 @@ export class AlquilarComponent implements OnInit, OnDestroy {
   usuarioService = inject(UsuarioService);
   private pagos = inject(PagoService);
   private alquileres = inject(AlquilerService);
+  private sanitizer = inject(DomSanitizer);
   readonly claseBateria = claseBateria;
 
   usuario$ = this.usuarioService.usuario$;
@@ -55,13 +57,30 @@ export class AlquilarComponent implements OnInit, OnDestroy {
   alquiler?: Alquiler | null;
   private sondeo?: ReturnType<typeof setInterval>;
 
+  // --- Firma del registro (se muestra tras cada login)
+  firmaUrl?: SafeUrl;
+  private firmaObjectUrl?: string;
+
   ngOnInit(): void {
     this.cargarAlquiler();
+    this.cargarFirma();
   }
 
   ngOnDestroy(): void {
+    if (this.firmaObjectUrl) URL.revokeObjectURL(this.firmaObjectUrl);
     clearInterval(this.sondeo);
     this.card?.destroy?.();
+  }
+
+  /** GET /users/firma (beusu) -> Blob PNG -> URL local para el <img>. Si falla, no se muestra. */
+  private cargarFirma(): void {
+    this.usuarioService.getFirma().subscribe({
+      next: blob => {
+        this.firmaObjectUrl = URL.createObjectURL(blob);
+        this.firmaUrl = this.sanitizer.bypassSecurityTrustUrl(this.firmaObjectUrl);
+      },
+      error: () => this.firmaUrl = undefined
+    });
   }
 
   // ===================================================== Cuota de alta

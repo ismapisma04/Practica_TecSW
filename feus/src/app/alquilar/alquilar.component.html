@@ -15,6 +15,17 @@
       @if (error) { <div class="msg err" role="alert">{{ error }}</div> }
       @if (ok) { <div class="msg ok" role="status">{{ ok }}</div> }
 
+      <!-- Firma del registro: se muestra cada vez que el ciudadano inicia sesión -->
+      @if (firmaUrl) {
+        <section class="firma-card" aria-label="Tu firma registrada">
+          <div>
+            <span class="tag">Tu firma</span>
+            <p>Esta es la firma que registraste al crear tu cuenta.</p>
+          </div>
+          <img id="firma-usuario" [src]="firmaUrl" alt="Firma de {{ usuario.nombre }}">
+        </section>
+      }
+
       @if (!usuario.cuotaPagada) {
         <!-- ===================== Cuota de alta (RN-CIU-02) ===================== -->
         <section class="hero-card">

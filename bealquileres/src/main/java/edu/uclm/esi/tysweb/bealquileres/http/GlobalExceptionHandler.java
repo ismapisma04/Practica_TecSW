@@ -2,6 +2,7 @@ package edu.uclm.esi.tysweb.bealquileres.http;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +26,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ErrorResponse> badRequest(IllegalArgumentException e) {
         return build(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    /**
+     * Red de seguridad de concurrencia (RC-REL-02, DA-CON-01): si la BD aborta una
+     * transacción por interbloqueo o espera de bloqueo, ya se ha hecho rollback y no
+     * queda nada a medias; se responde 409 para que el cliente reintente, no 500.
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> concurrencia(PessimisticLockingFailureException e) {
+        LOGGER.warn("Operación abortada por concurrencia: {}", e.getMostSpecificCause().getMessage());
+        return build(HttpStatus.CONFLICT, "La operación ha coincidido con otra simultánea. Inténtalo de nuevo");
     }
 
     @ExceptionHandler(Exception.class)

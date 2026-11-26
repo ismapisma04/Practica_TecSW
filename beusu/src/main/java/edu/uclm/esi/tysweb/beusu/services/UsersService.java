@@ -8,8 +8,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import edu.uclm.esi.tysweb.beusu.dto.RegistroRequest;
 import edu.uclm.esi.tysweb.beusu.dto.RegistroCiudadanoRequest;
+import edu.uclm.esi.tysweb.beusu.model.Firma;
 import edu.uclm.esi.tysweb.beusu.model.User;
+import edu.uclm.esi.tysweb.beusu.dao.FirmaDao;
 import edu.uclm.esi.tysweb.beusu.dao.UserDao;
+import java.util.Arrays;
+import java.util.Base64;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
@@ -34,6 +38,13 @@ public class UsersService {
     private final Duration confirmationTokenValidity;
     private final Duration passwordResetTokenValidity;
     private final Duration sessionTokenValidity;
+    /** Por setter para no cambiar los constructores que usan los tests */
+    private FirmaDao firmaDao;
+
+    @Autowired
+    public void setFirmaDao(FirmaDao firmaDao) {
+        this.firmaDao = firmaDao;
+    }
 
     @Autowired
     public UsersService(UserDao dao, MunicipioValidator municipioValidator,
@@ -96,7 +107,10 @@ public class UsersService {
         if (!body.pwd1().equals(body.pwd2())) {
             throw new IllegalArgumentException("Las contraseñas no coinciden");
         }
+        byte[] firmaPng = decodificarFirma(body.firma());
         User currentUser = comprobarCuentaNoActiva(body.email());
+        // Misma transacción que el registro: si falla el correo, tampoco queda la firma (RC-REL-01)
+        firmaDao.save(new Firma(body.email(), firmaPng));
         String token = nuevoToken();
         User user = new User();
         user.setNombre(body.nombre());
@@ -107,6 +121,37 @@ public class UsersService {
         user.setConfirmationToken(token);
         user.setConfirmationTokenExpiresAt(Instant.now().plus(confirmationTokenValidity));
         return guardarYEnviarConfirmacion(currentUser, user, body.pwd1(), token);
+    }
+
+    /** Tamaño máximo de la imagen de la firma (un canvas de firma ocupa decenas de KB) */
+    private static final int FIRMA_MAX_BYTES = 512 * 1024;
+    private static final String FIRMA_PREFIJO = "data:image/png;base64,";
+    private static final byte[] PNG_MAGIC = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
+
+    /** Convierte el data URL del canvas en los bytes PNG, comprobando que de verdad es un PNG. 400 si no. */
+    static byte[] decodificarFirma(String dataUrl) {
+        if (dataUrl == null || !dataUrl.startsWith(FIRMA_PREFIJO))
+            throw new IllegalArgumentException("La firma debe ser una imagen PNG");
+        byte[] png;
+        try {
+            png = Base64.getDecoder().decode(dataUrl.substring(FIRMA_PREFIJO.length()));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("La firma no es una imagen válida");
+        }
+        if (png.length > FIRMA_MAX_BYTES)
+            throw new IllegalArgumentException("La imagen de la firma es demasiado grande");
+        if (png.length < PNG_MAGIC.length || !Arrays.equals(Arrays.copyOf(png, PNG_MAGIC.length), PNG_MAGIC))
+            throw new IllegalArgumentException("La firma no es una imagen PNG válida");
+        return png;
+    }
+
+    /** Firma del usuario de la sesión (se muestra cada vez que inicia sesión). 404 si no tiene. */
+    @Transactional(readOnly = true)
+    public byte[] getFirma(String sessionToken) {
+        User user = validateSession(sessionToken);
+        return firmaDao.findById(user.getEmail())
+                .map(Firma::getImagen)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No hay firma registrada"));
     }
 
     /** RN-CUE-05: si existe pero no está activa, se sustituye. Si está activa: 409. */

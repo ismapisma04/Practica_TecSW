@@ -73,13 +73,13 @@
       <h3>Estaciones de {{ info.municipio }} <span class="chip teal">{{ estaciones.length }}</span></h3>
       @if (estaciones.length) {
         <div class="table-wrap">
-          <table class="pg-table">
+          <table class="pg-table tabla-tarjetas">
             <thead><tr><th>Estación</th><th>Ocupación</th><th class="num">Disponibles</th></tr></thead>
             <tbody>
               @for (e of estaciones; track e.id) {
                 <tr>
-                  <td><strong>{{ e.nombre }}</strong></td>
-                  <td>
+                  <td data-label="Estación"><strong>{{ e.nombre }}</strong></td>
+                  <td data-label="Ocupación">
                     <div class="capacity" [title]="e.aparcadas + ' aparcadas, ' + e.enCamino + ' llegando'">
                       <div class="bar">
                         <span class="p" [style.width.%]="pct(e.aparcadas, e.capacidad)"></span>
@@ -88,7 +88,7 @@
                       <small>{{ e.aparcadas + e.enCamino }}/{{ e.capacidad }}</small>
                     </div>
                   </td>
-                  <td class="num">{{ e.disponibles }}</td>
+                  <td class="num" data-label="Disponibles">{{ e.disponibles }}</td>
                 </tr>
               }
             </tbody>

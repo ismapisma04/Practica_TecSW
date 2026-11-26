@@ -1,15 +1,16 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject } from '@angular/core';
+import { Component, ViewChild, inject } from '@angular/core';
 import { AbstractControl, FormBuilder, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 
 import { Router } from '@angular/router';
 import { RegistroRequest, UsuarioService } from '../services/usuario.service';
+import { FirmaPadComponent } from '../firma-pad/firma-pad.component';
 
 @Component({
   selector: 'app-registro',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, FirmaPadComponent],
   templateUrl: './registro.component.html',
   styleUrl: './registro.component.scss'
 })
@@ -27,8 +28,12 @@ export class RegistroComponent {
     apellidos: ['', Validators.required],
     email: ['', [Validators.required, Validators.email]],
     pwd1: ['', [Validators.required, Validators.pattern(this.passwordPattern)]],
-    pwd2: ['', Validators.required]
+    pwd2: ['', Validators.required],
+    // Data URL PNG que emite el canvas; null mientras no haya firma
+    firma: ['', Validators.required]
   }, { validators: this.passwordMatchValidator });
+
+  @ViewChild(FirmaPadComponent) private firmaPad?: FirmaPadComponent;
 
   /** Mostrar/ocultar las contraseñas (botón del ojo) */
   showPwd = false;
@@ -38,6 +43,11 @@ export class RegistroComponent {
 
   get f() {
     return this.registroForm.controls;
+  }
+
+  onFirma(firma: string | null): void {
+    this.f['firma'].setValue(firma ?? '');
+    this.f['firma'].markAsTouched();
   }
 
   passwordMatchValidator(control: AbstractControl): ValidationErrors | null {
@@ -63,6 +73,7 @@ export class RegistroComponent {
         this.isSubmitting = false;
         this.emailRegistrado = emailRegistrado;
         this.registroForm.reset();
+        this.firmaPad?.limpiar();
       },
       error: (err: HttpErrorResponse) => {
         // beusu devuelve {status, error, message} (DA-ERR-01): 409 cuenta ya activa

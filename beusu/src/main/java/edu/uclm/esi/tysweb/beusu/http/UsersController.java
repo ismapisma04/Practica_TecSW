@@ -6,7 +6,9 @@ import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
@@ -116,6 +118,22 @@ public class UsersController {
                 .header(HttpHeaders.SET_COOKIE, cookie("sessionToken", "", Duration.ZERO))
                 .header(HttpHeaders.SET_COOKIE, cookie("nombre", "", Duration.ZERO))
                 .build();
+    }
+
+    /**
+     * GET /users/firma: imagen PNG de la firma del ciudadano de la sesión. feus la
+     * muestra cada vez que el ciudadano inicia sesión. No se cachea: es un dato personal.
+     */
+    @GetMapping(value = "/firma", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> firma(
+            @RequestParam(required = false) String sessionToken,
+            @RequestHeader(name = "sessionToken", required = false) String headerToken,
+            @CookieValue(name = "sessionToken", required = false) String cookieToken) {
+        byte[] png = usersService.getFirma(firstNonBlank(sessionToken, headerToken, cookieToken));
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(png);
     }
 
     // ------------------------------------------------------------------ Contraseña

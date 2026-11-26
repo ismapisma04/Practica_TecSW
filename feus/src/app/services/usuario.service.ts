@@ -11,6 +11,8 @@ export interface RegistroRequest {
   email: string;
   pwd1: string;
   pwd2: string;
+  /** Firma dibujada en el canvas, como data URL PNG (data:image/png;base64,...) */
+  firma: string;
 }
 
 /** Respuesta de POST /users/login */
@@ -83,6 +85,14 @@ export class UsuarioService {
 
   registerCiudadano(request: RegistroRequest) {
     return this.http.put(`${this.apiUrl}/registerCiudadano`, request);
+  }
+
+  /** Imagen PNG de la firma del ciudadano de la sesión (se muestra tras cada login). */
+  getFirma(): Observable<Blob> {
+    return this.http.get(`${this.apiUrl}/firma`, {
+      responseType: 'blob',
+      headers: { sessionToken: this.getSessionToken() ?? '' }
+    });
   }
 
   solicitarNuevaPassword(email: string) {

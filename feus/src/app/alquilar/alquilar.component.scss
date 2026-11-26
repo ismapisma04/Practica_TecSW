@@ -87,6 +87,28 @@
     linear-gradient(135deg, var(--brand-50), #fff);
 }
 
+.firma-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1rem 1.5rem;
+  margin-bottom: 1.25rem;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+
+  p { margin: .4rem 0 0; color: var(--ink-500); font-size: .9rem; }
+  img {
+    max-width: 260px;
+    width: 45%;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #fff;
+  }
+}
+
 .pay-box { max-width: 420px; }
 .card-input { padding: .9rem; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; margin-bottom: .6rem; }
 .small { font-size: .8rem; color: var(--ink-400); }
@@ -220,6 +242,7 @@
 
 @media (max-width: 600px) {
   .topbar .hello { display: none; }
+  .firma-card { flex-direction: column; align-items: stretch; text-align: center; img { width: 100%; max-width: none; } }
   .hero-card, .trip, .done { padding: 1.5rem; }
   .route { flex-direction: column; svg { transform: rotate(90deg); } }
 }

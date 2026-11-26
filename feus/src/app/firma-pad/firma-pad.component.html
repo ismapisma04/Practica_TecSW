@@ -1,0 +1,14 @@
+<div class="firma-pad" [class.vacia]="vacia">
+  <canvas #canvas
+          id="firma-canvas"
+          aria-label="Zona para firmar con el ratón o con el dedo"
+          (pointerdown)="onPointerDown($event)"
+          (pointermove)="onPointerMove($event)"></canvas>
+  @if (vacia) {
+    <span class="placeholder" aria-hidden="true">Firma aquí</span>
+  }
+  <div class="linea" aria-hidden="true"></div>
+</div>
+<div class="firma-acciones">
+  <button type="button" class="link-btn" (click)="limpiar()" [disabled]="vacia">Borrar firma</button>
+</div>

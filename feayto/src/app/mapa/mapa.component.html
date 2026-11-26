@@ -50,7 +50,7 @@
 </div>
 
 <div class="tabla-container">
-  <table>
+  <table class="tabla-tarjetas">
     <thead>
       <tr>
         <th>Matrícula</th>
@@ -65,13 +65,13 @@
     <tbody>
       @for (v of vehiculos; track v.matricula) {
         <tr (click)="mostrarRuta(v)" class="vehiculo-row" title="Ver ruta en el mapa">
-          <td><span class="plate" [class.rented]="v.alquilerId != null">{{ v.matricula }}</span></td>
-          <td>{{ v.nombreOrigen }}</td>
-          <td>{{ v.nombreDestino }}</td>
-          <td>{{ v.direccion }}</td>
-          <td class="num"><span class="speed">{{ v.kmh | number:'1.0-0' }} km/h</span></td>
-          <td class="num">{{ v.distanciaRecorrida | number:'1.0-0' }} m</td>
-          <td class="num">{{ $any(v).bateria | number:'1.0-1' }}%</td>
+          <td data-label="Matrícula"><span class="plate" [class.rented]="v.alquilerId != null">{{ v.matricula }}</span></td>
+          <td data-label="Origen">{{ v.nombreOrigen }}</td>
+          <td data-label="Destino">{{ v.nombreDestino }}</td>
+          <td data-label="Vía actual">{{ v.direccion }}</td>
+          <td class="num" data-label="Velocidad"><span class="speed">{{ v.kmh | number:'1.0-0' }} km/h</span></td>
+          <td class="num" data-label="Recorrido">{{ v.distanciaRecorrida | number:'1.0-0' }} m</td>
+          <td class="num" data-label="Batería">{{ $any(v).bateria | number:'1.0-1' }}%</td>
         </tr>
       } @empty {
         <tr class="no-rows"><td colspan="7">No hay bicicletas circulando ahora mismo.</td></tr>

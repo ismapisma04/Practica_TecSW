@@ -22,30 +22,30 @@
   <div class="empty-mini">Tu municipio todavía no tiene bicicletas. Cómpralas en «Comprar bicicletas».</div>
 } @else {
   <div class="table-wrap" style="max-height:none">
-    <table class="pg-table">
+    <table class="pg-table tabla-tarjetas">
       <thead><tr><th>Bicicleta</th><th>Ubicación</th><th>Batería</th><th>Estado</th><th>Observación</th><th></th></tr></thead>
       <tbody>
         @for (b of visibles; track b.id) {
           <tr>
-            <td><span class="plate">{{ b.matricula }}</span></td>
-            <td>
+            <td data-label="Bicicleta"><span class="plate">{{ b.matricula }}</span></td>
+            <td data-label="Ubicación">
               @if (b.alquilada) { <span class="chip amber">En ruta</span> }
               @else if (b.estacion) { {{ b.estacion }} }
               @else { <span class="chip gray">Sin ubicar</span> }
             </td>
-            <td>
+            <td data-label="Batería">
               <span class="battery {{ claseBateria(b.bateria) }}">
                 <span class="bar"><span [style.width.%]="b.bateria"></span></span>
                 <small>{{ b.bateria | number:'1.0-0' }}%</small>
               </span>
             </td>
             @if (editando === b.id) {
-              <td>
+              <td data-label="Estado">
                 <label class="row" style="gap:.4rem;font-weight:700;font-size:.85rem;cursor:pointer">
                   <input type="checkbox" [(ngModel)]="borrador.activo"> Activa
                 </label>
               </td>
-              <td><input type="text" list="observaciones" [(ngModel)]="borrador.observacion" maxlength="255"
+              <td data-label="Observación"><input type="text" list="observaciones" [(ngModel)]="borrador.observacion" maxlength="255"
                          placeholder="Ej. Pinchada" aria-label="Observación"
                          style="width:100%;padding:.45rem .6rem;border:1.5px solid var(--line);border-radius:9px;font:inherit;font-size:.85rem"></td>
               <td>
@@ -55,8 +55,8 @@
                 </div>
               </td>
             } @else {
-              <td>@if (b.activo) { <span class="chip teal">Activa</span> } @else { <span class="chip red">No activa</span> }</td>
-              <td style="color:var(--ink-500)">{{ b.observacion ?? '—' }}</td>
+              <td data-label="Estado">@if (b.activo) { <span class="chip teal">Activa</span> } @else { <span class="chip red">No activa</span> }</td>
+              <td data-label="Observación" style="color:var(--ink-500)">{{ b.observacion ?? '—' }}</td>
               <td><button type="button" class="btn-soft btn-sm" (click)="editar(b)">Editar</button></td>
             }
           </tr>

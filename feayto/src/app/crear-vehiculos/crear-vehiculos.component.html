@@ -60,7 +60,7 @@
 <!-- Listado -->
 @if (vehiculos.length > 0) {
   <div class="table-wrap">
-    <table>
+    <table class="tabla-tarjetas">
       <thead>
         <tr>
           <th>Matrícula</th>
@@ -74,33 +74,33 @@
       <tbody>
         @for (v of vehiculos; track $index) {
           <tr>
-            <td>
+            <td data-label="Matrícula">
               <span class="plate">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="17" r="3"/><circle cx="18" cy="17" r="3"/><path d="M6 17l4-8h5l3 8"/></svg>
                 {{ v.matricula }}
               </span>
               <small class="muted">#{{ v.id }}</small>
             </td>
-            <td>
+            <td data-label="Municipio">
               @if (v.municipio) {
                 <span class="chip teal">{{ v.municipio }}</span>
               } @else {
                 <span class="chip gray">Sin asignar</span>
               }
             </td>
-            <td class="muted">
+            <td class="muted" data-label="Posición">
               @if (v.latitudActual != null) {
                 {{ v.latitudActual | number:'1.4-4' }}, {{ v.longitudActual | number:'1.4-4' }}
               } @else { — }
             </td>
-            <td class="num">{{ v.distanciaTotal | number:'1.0-1' }} km</td>
-            <td>
+            <td class="num" data-label="Distancia">{{ v.distanciaTotal | number:'1.0-1' }} km</td>
+            <td data-label="Batería">
               <div class="battery" [class]="'battery ' + claseBateria(v.bateria)">
                 <div class="bar"><span [style.width.%]="v.bateria"></span></div>
                 <small>{{ v.bateria | number:'1.0-0' }}%</small>
               </div>
             </td>
-            <td>
+            <td data-label="Estado">
               @if (v.activo) {
                 <span class="status on"><i></i>Activa</span>
               } @else {
