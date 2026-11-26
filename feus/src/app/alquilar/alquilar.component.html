@@ -123,6 +123,8 @@
           <!-- Paso 2: estación -->
           <section class="step">
             <div class="step-head"><span class="n">2</span><h2>Estación</h2></div>
+            <!-- Puntos extra: mapa de estaciones del municipio y ruta a pie hasta la elegida -->
+            <app-mapa-estaciones [posicion]="posicion" [seleccionada]="estacion" (elegir)="elegirEstacion($event)" />
             @if (estaciones.length === 0) {
               <div class="empty-mini">No hay estaciones en el sistema todavía.</div>
             } @else {

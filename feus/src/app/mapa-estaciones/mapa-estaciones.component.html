@@ -1,0 +1,34 @@
+<div class="me-wrap">
+  <div class="me-head">
+    <strong>
+      @if (municipio) { Estaciones de {{ municipio }} } @else { Estaciones cercanas }
+    </strong>
+    <span class="me-legend">
+      <span><i class="dot con-bicis"></i>con bicis</span>
+      <span><i class="dot sin-bicis"></i>sin bicis</span>
+      <span><i class="dot elegida"></i>elegida</span>
+    </span>
+  </div>
+
+  <div #mapa class="me-map" id="mapa-estaciones" role="application"
+       aria-label="Mapa con tu posición y las estaciones del municipio"></div>
+
+  <div class="me-route" aria-live="polite">
+    @if (error) {
+      <span class="me-err">{{ error }}</span>
+    } @else if (cargandoRuta) {
+      <span class="spinner"></span> Calculando la ruta a pie...
+    } @else if (ruta && seleccionada) {
+      <span class="me-walk" aria-hidden="true">🚶</span>
+      <span id="ruta-a-pie">
+        A <strong>{{ seleccionada.nombre }}</strong> andando:
+        <strong>{{ ruta.distanciaMetros < 1000 ? (ruta.distanciaMetros | number:'1.0-0') + ' m' : ((ruta.distanciaMetros / 1000) | number:'1.1-1') + ' km' }}</strong>
+        · unos <strong>{{ minutos }} min</strong>
+      </span>
+    } @else if (municipio && estaciones.length === 0) {
+      No hay estaciones en este municipio.
+    } @else {
+      Pulsa una estación del mapa para ver cómo llegar andando.
+    }
+  </div>
+</div>

@@ -19,6 +19,19 @@ export interface Alquiler {
   distanciaMetros: number | null;
 }
 
+/** Punto extra 1: estaciones del municipio en el que está el ciudadano */
+export interface EstacionesMunicipio {
+  municipio: string | null;
+  estaciones: Estacion[];
+}
+
+/** Punto extra 2: ruta caminando; puntos como [lat, lon] */
+export interface RutaAPie {
+  distanciaMetros: number;
+  duracionSegundos: number;
+  puntos: [number, number][];
+}
+
 /** Caso de uso Alquilar contra bealquileres (el token lo añade authInterceptor). */
 @Injectable({ providedIn: 'root' })
 export class AlquilerService {
@@ -27,6 +40,12 @@ export class AlquilerService {
 
   cercanas(lat: number, lon: number) {
     return this.http.get<Estacion[]>(`${this.api}/estaciones`, { params: { lat, lon, max: 6 } });
+  }
+  estacionesDelMunicipio(lat: number, lon: number) {
+    return this.http.get<EstacionesMunicipio>(`${this.api}/municipio/estaciones`, { params: { lat, lon } });
+  }
+  rutaAPie(estacionId: number, lat: number, lon: number) {
+    return this.http.get<RutaAPie>(`${this.api}/estaciones/${estacionId}/ruta-a-pie`, { params: { lat, lon } });
   }
   disponibles(estacionId: number) { return this.http.get<Bici[]>(`${this.api}/estaciones/${estacionId}/vehiculos`); }
   destinos(estacionId: number) { return this.http.get<Estacion[]>(`${this.api}/estaciones/${estacionId}/destinos`); }

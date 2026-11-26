@@ -1,0 +1,98 @@
+// Sin encapsulación (los marcadores los crea Leaflet): todo va con prefijo "me-"
+.me-wrap {
+  margin-bottom: 1rem;
+  border: 1px solid var(--line, #e2e8f0);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.me-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .7rem 1rem;
+  font-size: .95rem;
+  color: var(--ink-900, #0f172a);
+}
+
+.me-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .8rem;
+  font-size: .8rem;
+  color: var(--ink-500, #64748b);
+
+  > span { display: inline-flex; align-items: center; gap: .35rem; }
+
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    &.con-bicis { background: #0d9488; }
+    &.sin-bicis { background: #94a3b8; }
+    &.elegida { background: #f59e0b; }
+  }
+}
+
+.me-map {
+  height: 360px;
+  width: 100%;
+  z-index: 0; // que los controles de Leaflet no tapen otros elementos de la página
+}
+
+.me-route {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 1.5rem;
+  padding: .75rem 1rem;
+  font-size: .92rem;
+  color: var(--ink-700, #334155);
+  background: var(--brand-50, #f0fdfa);
+}
+
+.me-walk { font-size: 1.2rem; }
+.me-err { color: var(--danger, #e11d48); }
+
+// --- Marcadores
+.me-user span {
+  display: block;
+  width: 16px;
+  height: 16px;
+  margin: 3px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 6px rgba(37, 99, 235, .25);
+}
+
+.me-station span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  color: #fff;
+  font-weight: 800;
+  font-size: .85rem;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, .3);
+  cursor: pointer;
+}
+.me-station.con-bicis span { background: #0d9488; }
+.me-station.sin-bicis span { background: #94a3b8; }
+.me-station.elegida span {
+  background: #f59e0b;
+  transform: scale(1.15);
+}
+
+@media (max-width: 600px) {
+  .me-map { height: 280px; }
+  .me-legend { width: 100%; }
+}

@@ -19,6 +19,8 @@ import edu.uclm.esi.tysweb.bealquileres.auth.Roles;
 import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.AlquilarRequest;
 import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.AlquilerDto;
 import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.EstacionDto;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.EstacionesMunicipioDto;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.RutaAPieDto;
 import edu.uclm.esi.tysweb.bealquileres.dto.UsuarioSesionDto;
 import edu.uclm.esi.tysweb.bealquileres.dto.VehiculoDto;
 import edu.uclm.esi.tysweb.bealquileres.services.AlquilerService;
@@ -46,6 +48,29 @@ public class CiudadanoController {
         if (Math.abs(lat) > 90 || Math.abs(lon) > 180)
             throw new IllegalArgumentException("Coordenadas no válidas");
         return service.cercanas(lat, lon, max);
+    }
+
+    @GetMapping("/municipio/estaciones")
+    @Operation(summary = "Estaciones del municipio en el que está el ciudadano (punto extra)")
+    public EstacionesMunicipioDto estacionesDelMunicipio(@RequestParam double lat, @RequestParam double lon,
+            @RequestAttribute(AuthInterceptor.USUARIO) UsuarioSesionDto u) {
+        Roles.ciudadano(u);
+        comprobarCoordenadas(lat, lon);
+        return service.estacionesDelMunicipio(lat, lon);
+    }
+
+    @GetMapping("/estaciones/{id}/ruta-a-pie")
+    @Operation(summary = "Ruta caminando desde la posición del ciudadano hasta una estación (punto extra)")
+    public RutaAPieDto rutaAPie(@PathVariable Long id, @RequestParam double lat, @RequestParam double lon,
+            @RequestAttribute(AuthInterceptor.USUARIO) UsuarioSesionDto u) {
+        Roles.ciudadano(u);
+        comprobarCoordenadas(lat, lon);
+        return service.rutaAPie(id, lat, lon);
+    }
+
+    private static void comprobarCoordenadas(double lat, double lon) {
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180)
+            throw new IllegalArgumentException("Coordenadas no válidas");
     }
 
     @GetMapping("/estaciones/{id}/vehiculos")

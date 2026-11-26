@@ -1,5 +1,6 @@
 package edu.uclm.esi.tysweb.beusu.http;
 
+import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -22,7 +23,9 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.view.RedirectView;
+import org.springframework.web.util.HtmlUtils;
 
 import edu.uclm.esi.tysweb.beusu.dto.LoginRequest;
 import edu.uclm.esi.tysweb.beusu.dto.LoginResponse;
@@ -65,11 +68,56 @@ public class UsersController {
         return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
-    /** Enlace del correo de confirmación: redirige al login del frontend que corresponda. */
+    /**
+     * Enlace del correo de confirmación. Si va bien, redirige al login del frontend que
+     * corresponda. Si no, mantiene el código 4XX (404 no existe, 409 ya activa, 410
+     * caducado; DA-HTTP-01) pero, como lo abre un navegador, responde con una página que
+     * explica qué pasa y lleva al registro o al login, en lugar de un JSON.
+     */
     @GetMapping({"/confirm", "/confirmar"})
-    public RedirectView confirm(@RequestParam String token) {
-        User user = usersService.confirmAccount(token);
-        return new RedirectView(frontendDe(user) + "/login?confirmed=true");
+    public ResponseEntity<String> confirm(@RequestParam String token, @RequestParam(required = false) String f) {
+        try {
+            User user = usersService.confirmAccount(token);
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(URI.create(frontendDe(user) + "/login?confirmed=true"))
+                    .build();
+        } catch (ResponseStatusException e) {
+            String base = "c".equals(f) ? ciudadanoUrl : aytoUrl;
+            boolean yaActiva = e.getStatusCode().value() == HttpStatus.CONFLICT.value();
+            String html = paginaConfirmacionFallida(e.getReason(),
+                    yaActiva ? base + "/login" : base + "/registro",
+                    yaActiva ? "Ir a iniciar sesión" : "Volver a registrarme");
+            return ResponseEntity.status(e.getStatusCode())
+                    .contentType(new MediaType(MediaType.TEXT_HTML, StandardCharsets.UTF_8))
+                    .cacheControl(CacheControl.noStore())
+                    .body(html);
+        }
+    }
+
+    private static String paginaConfirmacionFallida(String mensaje, String enlace, String textoEnlace) {
+        return """
+                <!doctype html>
+                <html lang="es"><head><meta charset="utf-8">
+                <meta name="viewport" content="width=device-width, initial-scale=1">
+                <title>No se ha podido confirmar la cuenta</title>
+                <style>
+                  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f0fdfa;
+                       font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a}
+                  main{max-width:440px;margin:1rem;padding:2rem;border-radius:20px;background:#fff;
+                       box-shadow:0 10px 30px rgba(15,23,42,.08);text-align:center}
+                  h1{font-size:1.35rem;margin:.5rem 0}
+                  p{color:#334155;line-height:1.5}
+                  a{display:inline-block;margin-top:1rem;padding:.75rem 1.4rem;border-radius:12px;
+                    background:#0f766e;color:#fff;font-weight:700;text-decoration:none}
+                </style></head>
+                <body><main>
+                  <div style="font-size:2.5rem" aria-hidden="true">⚠️</div>
+                  <h1>No se ha podido confirmar la cuenta</h1>
+                  <p>%s</p>
+                  <a href="%s">%s</a>
+                </main></body></html>
+                """.formatted(HtmlUtils.htmlEscape(mensaje == null ? "El enlace no es válido." : mensaje),
+                        HtmlUtils.htmlEscape(enlace), HtmlUtils.htmlEscape(textoEnlace));
     }
 
     // ------------------------------------------------------------------ Sesión

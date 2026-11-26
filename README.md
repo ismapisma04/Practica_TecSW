@@ -113,3 +113,15 @@ sin webhook, anexo 11.3), Ubicar bicicletas, Gestionar bicicleta (*Gestionar veh
 prueba, estación más cercana, bici por batería y estación de destino). Al llegar, el simulador hace **Dejar**
 automáticamente y descuenta la batería según la distancia (100 % = 50 km). Las bicis aparcadas se recargan solas
 (4 h de 0 a 100 %).
+
+**Puntos extra (feus, sección 14.1):** en el paso 2 de Alquilar hay un mapa (OpenStreetMap + Leaflet) con la
+posición del ciudadano (Geolocation o coordenadas de prueba) y **las estaciones de su municipio**, que es el de la
+estación más cercana (`GET /api/ciudadano/municipio/estaciones?lat&lon`). Al elegir una estación se dibuja la
+**ruta caminando** hasta ella, con distancia y minutos (`GET /api/ciudadano/estaciones/{id}/ruta-a-pie?lat&lon`).
+La ruta la calcula bealquileres con OSRM y el perfil `foot` (`rutas.url` y timeouts en `application.properties`;
+504 si no responde, 503 si falla). No se usa CartoCiudad porque su API de rutas ignora `vehicle=WALK` y devuelve
+la ruta en coche. Si el servicio de rutas cae, el mapa y el alquiler siguen funcionando.
+
+**Confirmar cuenta con un enlace que no vale:** beusu responde con el código adecuado (404 no existe, 409 ya
+confirmada, 410 caducado) pero, como el enlace se abre en el navegador, devuelve una página que lo explica y lleva
+al registro (o al login, si ya estaba confirmada) del frontend que corresponda (`&f=c` en los enlaces de ciudadano).

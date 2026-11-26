@@ -39,8 +39,10 @@ public class SmtpConfirmationEmailSender implements ConfirmationEmailSender {
 
     @Override
     public void send(String email, String confirmationToken, boolean ciudadano) {
+        // "f=c": si el enlace falla (caducado, ya usado...), beusu sabe a qué front mandar al usuario
         String confirmationLink = confirmationUrl + "?token="
-                + URLEncoder.encode(confirmationToken, StandardCharsets.UTF_8);
+                + URLEncoder.encode(confirmationToken, StandardCharsets.UTF_8)
+                + (ciudadano ? "&f=c" : "");
 
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from);

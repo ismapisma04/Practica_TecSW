@@ -9,6 +9,7 @@ import { PagoService } from '../services/pago.service';
 import { Alquiler, AlquilerService } from '../services/alquiler.service';
 import { Bici, Estacion, PrepayResponse } from '../model/Gestion';
 import { claseBateria, mensajeError } from '../shared';
+import { MapaEstacionesComponent } from '../mapa-estaciones/mapa-estaciones.component';
 
 /**
  * Pantalla principal del ciudadano (feus): cuota de alta (RN-CIU-02) y caso de uso
@@ -18,7 +19,7 @@ import { claseBateria, mensajeError } from '../shared';
 @Component({
   selector: 'app-alquilar',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, DatePipe, AsyncPipe],
+  imports: [FormsModule, DecimalPipe, DatePipe, AsyncPipe, MapaEstacionesComponent],
   templateUrl: './alquilar.component.html',
   styleUrl: './alquilar.component.scss'
 })

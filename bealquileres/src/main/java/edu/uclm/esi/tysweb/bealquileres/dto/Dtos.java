@@ -17,6 +17,12 @@ public final class Dtos {
     public record EstacionDto(Long id, String nombre, String municipio, Double latitud, Double longitud,
             int capacidad, long aparcadas, long enCamino, long disponibles, Double distanciaMetros) { }
 
+    /** Punto extra de feus: estaciones del municipio en el que está el ciudadano. */
+    public record EstacionesMunicipioDto(String municipio, List<EstacionDto> estaciones) { }
+
+    /** Ruta caminando: puntos [lat, lon] para dibujarla en el mapa. */
+    public record RutaAPieDto(double distanciaMetros, double duracionSegundos, List<double[]> puntos) { }
+
     public record UbicarRequest(List<Long> vehiculoIds) { }
 
     public record EstadoVehiculoRequest(Boolean activo, String observacion) { }

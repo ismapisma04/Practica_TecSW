@@ -16,6 +16,8 @@ import edu.uclm.esi.tysweb.bealquileres.dao.EstacionDao;
 import edu.uclm.esi.tysweb.bealquileres.dao.VehiculoDao;
 import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.AlquilerDto;
 import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.EstacionDto;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.EstacionesMunicipioDto;
+import edu.uclm.esi.tysweb.bealquileres.dto.Dtos.RutaAPieDto;
 import edu.uclm.esi.tysweb.bealquileres.dto.UsuarioSesionDto;
 import edu.uclm.esi.tysweb.bealquileres.dto.VehiculoDto;
 import edu.uclm.esi.tysweb.bealquileres.model.Alquiler;
@@ -36,14 +38,16 @@ public class AlquilerService {
     private final VehiculoDao vehiculoDao;
     private final EstacionService estacionService;
     private final SimuladorClient simulador;
+    private final RutaAPieClient rutas;
 
     public AlquilerService(AlquilerDao dao, EstacionDao estacionDao, VehiculoDao vehiculoDao,
-            EstacionService estacionService, SimuladorClient simulador) {
+            EstacionService estacionService, SimuladorClient simulador, RutaAPieClient rutas) {
         this.dao = dao;
         this.estacionDao = estacionDao;
         this.vehiculoDao = vehiculoDao;
         this.estacionService = estacionService;
         this.simulador = simulador;
+        this.rutas = rutas;
     }
 
     /** Paso 2: estaciones más cercanas a la posición del ciudadano (de cualquier municipio, RN-CIU-01). */
@@ -54,6 +58,34 @@ public class AlquilerService {
                 .sorted(Comparator.comparingDouble(EstacionDto::distanciaMetros))
                 .limit(Math.max(1, Math.min(max, 50)))
                 .toList();
+    }
+
+    /**
+     * Punto extra 1: estaciones del municipio en el que está el ciudadano. El
+     * municipio es el de la estación más cercana a su posición (real o de prueba),
+     * porque el ciudadano no tiene municipio asociado (RN-CIU-01).
+     */
+    public EstacionesMunicipioDto estacionesDelMunicipio(double lat, double lon) {
+        List<EstacionDto> cercanas = cercanas(lat, lon, 1);
+        if (cercanas.isEmpty())
+            return new EstacionesMunicipioDto(null, List.of());
+        String municipio = cercanas.get(0).municipio();
+        List<EstacionDto> estaciones = estacionDao.findByMunicipio(municipio).stream()
+                .filter(e -> e.getLatitud() != null && e.getLongitud() != null)
+                .map(e -> estacionService.dto(e, Geo.metros(lat, lon, e.getLatitud(), e.getLongitud())))
+                .sorted(Comparator.comparingDouble(EstacionDto::distanciaMetros))
+                .toList();
+        return new EstacionesMunicipioDto(municipio, estaciones);
+    }
+
+    /**
+     * Punto extra 2: ruta caminando desde la posición del ciudadano hasta una estación.
+     * Las coordenadas de la estación salen de la BD, no del front.
+     */
+    public RutaAPieDto rutaAPie(Long estacionId, double lat, double lon) {
+        Estacion e = estacionDao.findById(estacionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "La estación no existe"));
+        return rutas.ruta(lat, lon, e.getLatitud(), e.getLongitud());
     }
 
     /** Paso 3: bicis disponibles (activas, con su batería) en la estación. */
