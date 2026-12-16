@@ -1,0 +1,8 @@
+# En el repositorio solo va el código. Esto se queda en local:
+/docs/
+/README.md
+/.vscode/
+/.github/
+/*.docx
+/*.pdf
+cp.txt
