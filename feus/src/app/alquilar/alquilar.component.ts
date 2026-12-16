@@ -10,6 +10,7 @@ import { Alquiler, AlquilerService } from '../services/alquiler.service';
 import { Bici, Estacion, PrepayResponse } from '../model/Gestion';
 import { claseBateria, mensajeError } from '../shared';
 import { MapaEstacionesComponent } from '../mapa-estaciones/mapa-estaciones.component';
+import { DosFactoresComponent } from '../dos-factores/dos-factores.component';
 
 /**
  * Pantalla principal del ciudadano (feus): cuota de alta (RN-CIU-02) y caso de uso
@@ -19,7 +20,7 @@ import { MapaEstacionesComponent } from '../mapa-estaciones/mapa-estaciones.comp
 @Component({
   selector: 'app-alquilar',
   standalone: true,
-  imports: [FormsModule, DecimalPipe, DatePipe, AsyncPipe, MapaEstacionesComponent],
+  imports: [FormsModule, DecimalPipe, DatePipe, AsyncPipe, MapaEstacionesComponent, DosFactoresComponent],
   templateUrl: './alquilar.component.html',
   styleUrl: './alquilar.component.scss'
 })
@@ -208,8 +209,9 @@ export class AlquilarComponent implements OnInit, OnDestroy {
       next: a => {
         // Un trayecto ya terminado en otra sesión no se muestra: se empieza uno nuevo.
         // El resumen "Bicicleta devuelta" solo aparece al acabar el que se está siguiendo.
-        this.alquiler = a?.estado === 'EN_CURSO' ? a : null;
-        if (a?.estado === 'EN_CURSO') this.vigilar();
+        const abierto = a?.estado === 'EN_CURSO' || a?.estado === 'EXCEDIDO';
+        this.alquiler = abierto ? a : null;
+        if (abierto) this.vigilar();
       },
       error: () => this.alquiler = null
     });
@@ -236,8 +238,17 @@ export class AlquilarComponent implements OnInit, OnDestroy {
   }
 
   get enCurso(): boolean {
-    return this.alquiler?.estado === 'EN_CURSO';
+    return this.alquiler?.estado === 'EN_CURSO' || this.alquiler?.estado === 'EXCEDIDO';
   }
+
+  /** RN-ALQ-04: las bicis con poca batería se ven, pero no se pueden elegir */
+  elegirBici(b: Bici): void {
+    if (b.alquilable === false) return;
+    this.bici = b;
+  }
+
+  /** Modal para activar el doble factor (criterio "Doble factor" también para ciudadanos) */
+  mostrar2FA = false;
 
   logout(): void {
     this.usuarioService.logout();

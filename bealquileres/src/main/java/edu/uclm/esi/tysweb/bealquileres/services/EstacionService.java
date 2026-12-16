@@ -34,9 +34,12 @@ public class EstacionService {
     private final FeatureDao featureDao;
     private final VehiculoDao vehiculoDao;
     private final AlquilerDao alquilerDao;
+    private final double bateriaMinima;
 
     public EstacionService(EstacionDao dao, MunicipioDao municipioDao, FeatureDao featureDao,
-            VehiculoDao vehiculoDao, AlquilerDao alquilerDao) {
+            VehiculoDao vehiculoDao, AlquilerDao alquilerDao,
+            @org.springframework.beans.factory.annotation.Value("${app.bateria-minima-alquiler:20}") double bateriaMinima) {
+        this.bateriaMinima = bateriaMinima;
         this.dao = dao;
         this.municipioDao = municipioDao;
         this.featureDao = featureDao;
@@ -84,7 +87,9 @@ public class EstacionService {
     public EstacionDto dto(Estacion e, Double distancia) {
         long aparcadas = vehiculoDao.countEnEstacion(e.getId());
         long enCamino = alquilerDao.countEnCaminoA(e.getId());
-        long disponibles = vehiculoDao.findDisponibles(e.getId()).size();
+        // Solo cuentan las que de verdad se pueden alquilar (RN-ALQ-04)
+        long disponibles = vehiculoDao.findDisponibles(e.getId()).stream()
+                .filter(v -> v.getBateria() == null || v.getBateria() >= bateriaMinima).count();
         return new EstacionDto(e.getId(), e.getNombre(), e.getMunicipio().getName(), e.getLatitud(),
                 e.getLongitud(), e.getCapacidad(), aparcadas, enCamino, disponibles, distancia);
     }

@@ -4,8 +4,14 @@
  * ya existen se reutilizan, así la prueba se puede ejecutar todas las veces que se quiera.
  *
  * Requisitos: beusu con APP_EMAIL_ENABLED=false (los tokens de confirmación se leen de
- * /dev/email-inbox) y app.payments.simulado=true; bealquileres y simulador arrancados.
+ * /dev/email-inbox) y app.payments.simulado=true; bealquileres arrancado con el perfil
+ * "test" (--spring.profiles.active=test, para el endpoint de batería) y simulador arrancado.
+ *
+ * Doble factor: el ciudadano de pruebas activa el 2FA con la API y el test guarda el
+ * secreto TOTP, así que calcula el código de 6 dígitos igual que Google Authenticator.
+ * El 2FA no se desactiva para las pruebas.
  */
+import { createHmac } from 'node:crypto';
 import { BEALQUILERES_URL, BEUSU_URL, CENTRO_MUNICIPIO, EMPLEADO_EMAIL, MUNICIPIO, PWD, SIMULADOR_URL } from './config';
 
 export interface Estacion {
@@ -17,7 +23,7 @@ export interface Vehiculo {
   estacionId: number | null; alquilada: boolean; preasignada: boolean;
 }
 export interface Alquiler {
-  id: number; estado: 'EN_CURSO' | 'DEVUELTO'; matricula: string; vehiculoId: number;
+  id: number; estado: 'EN_CURSO' | 'EXCEDIDO' | 'DEVUELTO'; matricula: string; vehiculoId: number;
   origen: string; destino: string;
 }
 
@@ -29,7 +35,7 @@ const PREFIJO_DESTINO = 'E2E DESTINO';
 async function http<T>(method: string, url: string, opts: { body?: unknown; token?: string } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
-  if (opts.token) headers['sessionToken'] = opts.token;
+  if (opts.token) headers['Authorization'] = `Bearer ${opts.token}`;
   let res: Response;
   try {
     res = await fetch(url, {
@@ -44,7 +50,7 @@ async function http<T>(method: string, url: string, opts: { body?: unknown; toke
   return (texto && res.headers.get('content-type')?.includes('json') ? JSON.parse(texto) : texto) as T;
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
 
@@ -55,11 +61,39 @@ function firmaPng(): string {
   return 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
 }
 
-async function login(email: string): Promise<string | null> {
+// ------------------------------------------------------------------ TOTP (RFC 6238)
+
+function base32(secreto: string): Buffer {
+  const alfabeto = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const c of secreto.replace(/=+$/, '').toUpperCase()) {
+    const v = alfabeto.indexOf(c);
+    if (v >= 0) bits += v.toString(2).padStart(5, '0');
+  }
+  const bytes: number[] = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  return Buffer.from(bytes);
+}
+
+/** Código de 6 dígitos que mostraría Google Authenticator para ese secreto ahora mismo */
+export function totp(secreto: string, instante = Date.now()): string {
+  const contador = Buffer.alloc(8);
+  contador.writeBigUInt64BE(BigInt(Math.floor(instante / 1000 / 30)));
+  const h = createHmac('sha1', base32(secreto)).update(contador).digest();
+  const o = h[h.length - 1] & 0xf;
+  const n = ((h[o] & 0x7f) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return (n % 1_000_000).toString().padStart(6, '0');
+}
+
+async function login(email: string, secreto2FA?: string): Promise<string | null> {
   try {
-    const r = await http<{ sessionToken: string; requires2FA: boolean }>('POST', `${BEUSU_URL}/users/login`,
+    let r = await http<{ sessionToken: string; requires2FA: boolean }>('POST', `${BEUSU_URL}/users/login`,
       { body: { email, password: PWD } });
-    if (r.requires2FA) throw new Error(`La cuenta ${email} tiene 2FA: desactívalo para las pruebas`);
+    if (r.requires2FA) {
+      if (!secreto2FA) throw new Error(`La cuenta ${email} tiene 2FA y el test no conoce su secreto`);
+      r = await http('POST', `${BEUSU_URL}/users/login`,
+        { body: { email, password: PWD, code: Number(totp(secreto2FA)) } });
+    }
     return r.sessionToken;
   } catch (e) {
     if (e instanceof HttpError && [401, 403, 404].includes(e.status)) return null;
@@ -126,6 +160,25 @@ export async function crearCiudadanoConCuota(): Promise<{ email: string; pwd: st
   return { email, pwd: PWD, token };
 }
 
+/**
+ * Activa el doble factor del ciudadano como lo haría desde feus (activate2FA + verify2FACode)
+ * y devuelve el secreto TOTP, que el test usa para calcular el código en cada login.
+ */
+export async function activar2FA(email: string, token: string): Promise<string> {
+  const url = await http<string>('POST', `${BEUSU_URL}/users/activate2FA`, { token });
+  const secreto = decodeURIComponent(String(url)).match(/secret=([A-Z2-7]+)/i)?.[1];
+  if (!secreto) throw new Error(`beusu no ha devuelto el secreto TOTP: ${url}`);
+  await http('POST', `${BEUSU_URL}/users/verify2FACode`, { body: { email, code: Number(totp(secreto)) }, token });
+  return secreto;
+}
+
+/** Comprueba que, con el 2FA activado, el login sin código no da token y con código sí */
+export async function loginCon2FA(email: string, secreto: string): Promise<{ sinCodigo: boolean; conCodigo: string | null }> {
+  const r = await http<{ sessionToken: string | null; requires2FA: boolean }>('POST', `${BEUSU_URL}/users/login`,
+    { body: { email, password: PWD } });
+  return { sinCodigo: r.requires2FA && !r.sessionToken, conCodigo: await login(email, secreto) };
+}
+
 // ------------------------------------------------------------------ Estaciones y bicis
 
 const estaciones = (tok: string) => http<Estacion[]>('GET', `${BEALQUILERES_URL}/api/estaciones`, { token: tok });
@@ -183,8 +236,9 @@ export async function prepararEstacionOrigen(): Promise<{ origen: Estacion; matr
     noActiva = (await enOrigen()).find(v => v.id === id)!;
   }
 
+  // 3: una puede usarse para el escenario de batería baja y siguen quedando 2 alquilables
   const disponibles = (await enOrigen()).filter(v => v.activo && !v.alquilada && !v.preasignada).length;
-  if (disponibles < 2) await ubicar(tok, origen.id, 2 - disponibles);
+  if (disponibles < 3) await ubicar(tok, origen.id, 3 - disponibles);
 
   const actualizada = (await estaciones(tok)).find(e => e.id === origen.id)!;
   return { origen: actualizada, matriculaNoActiva: noActiva.matricula };
@@ -209,6 +263,31 @@ export const alquilerActual = (token: string) =>
 
 export const bicisDisponibles = (token: string, estacionId: number) =>
   http<Vehiculo[]>('GET', `${BEALQUILERES_URL}/api/ciudadano/estaciones/${estacionId}/vehiculos`, { token });
+
+export const destinosDesde = (token: string, estacionId: number) =>
+  http<Estacion[]>('GET', `${BEALQUILERES_URL}/api/ciudadano/estaciones/${estacionId}/destinos`, { token });
+
+/** Intenta alquilar por la API (sin pasar por la UI) y devuelve el código HTTP */
+export async function intentarAlquilar(token: string, vehiculoId: number, destinoId: number): Promise<number> {
+  try {
+    await http('POST', `${BEALQUILERES_URL}/api/ciudadano/alquileres`, { body: { vehiculoId, destinoId }, token });
+    return 200;
+  } catch (e) {
+    if (e instanceof HttpError) return e.status;
+    throw e;
+  }
+}
+
+/** Fija la batería de una bici con el endpoint de pruebas (solo existe con el perfil "test") */
+export async function fijarBateria(vehiculoId: number, bateria: number): Promise<void> {
+  try {
+    await http('PUT', `${BEALQUILERES_URL}/api/test/vehiculos/${vehiculoId}/bateria`, { body: { bateria } });
+  } catch (e) {
+    if (e instanceof HttpError && e.status === 404)
+      throw new Error('Arranca bealquileres con --spring.profiles.active=test para poder fijar la batería');
+    throw e;
+  }
+}
 
 export const bicisEnSimulador = (municipio: string) =>
   http<{ matricula: string; alquilerId: number | null }[]>('GET',

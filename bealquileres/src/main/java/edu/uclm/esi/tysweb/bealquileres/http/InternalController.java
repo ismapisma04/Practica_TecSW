@@ -37,6 +37,12 @@ public class InternalController {
         return compraService.get(id);
     }
 
+    /** beusu, al empezar el pago: comprueba que la preasignación sigue vigente y la renueva. */
+    @PostMapping("/compras/{id}/renovar")
+    public CompraDto renovar(@PathVariable String id) {
+        return compraService.renovar(id);
+    }
+
     @PostMapping("/compras/{id}/confirmar")
     public CompraDto confirmar(@PathVariable String id) {
         return compraService.confirmar(id);

@@ -7,6 +7,10 @@
       </div>
       <div class="user">
         <span class="hello">Hola, <strong>{{ usuario.nombre }}</strong></span>
+        <button type="button" class="btn-logout" id="btn-2fa" (click)="mostrar2FA = true" title="Verificación en dos pasos" aria-label="Verificación en dos pasos (2FA)">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span class="btn-label">Seguridad (2FA)</span>
+        </button>
         <button type="button" class="btn-logout" (click)="logout()">Cerrar Sesión</button>
       </div>
     </header>
@@ -60,6 +64,9 @@
           </div>
           <span class="tag">En ruta</span>
           <h1>Disfruta del paseo</h1>
+          @if (alquiler.estado === 'EXCEDIDO') {
+            <div class="msg err" role="alert">Has superado la duración máxima del alquiler. Te hemos enviado un correo: dirígete a la estación de destino.</div>
+          }
           <p>Llevas la bicicleta <span class="plate">{{ alquiler.matricula }}</span>. Al llegar a la estación de destino se devolverá automáticamente.</p>
           <div class="route">
             <div><small>Desde</small><strong>{{ alquiler.origen }}</strong></div>
@@ -153,13 +160,20 @@
             } @else {
               <div class="cards">
                 @for (b of bicis; track b.id) {
-                  <button type="button" class="bike-card" [class.active]="bici?.id === b.id" (click)="bici = b">
+                  <button type="button" class="bike-card" [class.active]="bici?.id === b.id"
+                          [class.sin-bateria]="b.alquilable === false" [disabled]="b.alquilable === false"
+                          [attr.title]="b.alquilable === false ? 'Batería insuficiente para alquilar' : null"
+                          (click)="elegirBici(b)">
                     <span class="plate">{{ b.matricula }}</span>
                     <span class="battery {{ claseBateria(b.bateria) }}">
                       <span class="bar"><span [style.width.%]="b.bateria"></span></span>
                       <small>{{ b.bateria | number:'1.0-0' }}%</small>
                     </span>
-                    <small class="muted">≈ {{ b.bateria * 0.5 | number:'1.0-0' }} km de autonomía</small>
+                    @if (b.alquilable === false) {
+                      <small class="aviso-bateria">Batería insuficiente para alquilar</small>
+                    } @else {
+                      <small class="muted">≈ {{ b.bateria * 0.5 | number:'1.0-0' }} km de autonomía</small>
+                    }
                   </button>
                 }
               </div>
@@ -193,4 +207,8 @@
       }
     </main>
   </div>
+
+  @if (mostrar2FA) {
+    <app-dos-factores (cerrar)="mostrar2FA = false" />
+  }
 }

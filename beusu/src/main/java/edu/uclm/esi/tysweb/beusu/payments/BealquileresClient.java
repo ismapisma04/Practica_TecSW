@@ -48,6 +48,28 @@ public class BealquileresClient {
                 .body(CompraInfo.class));
     }
 
+    /**
+     * Renueva la preasignación antes de cobrar (anexo 11.3, RN-COM-02): bealquileres
+     * comprueba que sigue vigente y le da otros N minutos desde ahora. Así no se cobra
+     * por unas bicis cuya reserva está a punto de caducar. 409 si ya caducó.
+     */
+    public CompraInfo renovarCompra(String compraId) {
+        return call(() -> rest.post().uri("/api/internal/compras/{id}/renovar", compraId)
+                .header(HEADER, apiKey).retrieve()
+                .onStatus(s -> s.value() == 401, (req, res) -> {
+                    throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                            "beusu y bealquileres no comparten la misma internal.api-key (revisa secrets.properties)");
+                })
+                .onStatus(s -> s.value() == 409, (req, res) -> {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "La reserva de bicicletas ha caducado. Vuelve a comprarlas.");
+                })
+                .onStatus(HttpStatusCode::is4xxClientError, (req, res) -> {
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "La compra no existe");
+                })
+                .body(CompraInfo.class));
+    }
+
     /** Devuelve false si la preasignación ya no se puede confirmar (409). */
     public boolean confirmarCompra(String compraId) {
         Boolean ok = call(() -> rest.post().uri("/api/internal/compras/{id}/confirmar", compraId)

@@ -5,7 +5,7 @@ import { environment } from '../../environments/environment';
 import { UsuarioService } from '../services/usuario.service';
 
 /**
- * Añade el token de sesión (cabecera "sessionToken") a las peticiones a bealquileres,
+ * Añade el token de sesión (cabecera estándar "Authorization: Bearer ...") a las peticiones a bealquileres,
  * que lo valida con beusu (RT-AUT-02). Si bealquileres responde 401, la sesión ya no
  * vale: se limpia y se vuelve al login.
  */
@@ -15,7 +15,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   }
   const usuarioService = inject(UsuarioService);
   const token = usuarioService.getSessionToken();
-  const authReq = token ? req.clone({ setHeaders: { sessionToken: token } }) : req;
+  const authReq = token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
 
   return next(authReq).pipe(
     catchError((err: HttpErrorResponse) => {

@@ -11,6 +11,7 @@ Característica: Alquilar una bicicleta
     Dado una estación de recarga con bicicletas activas disponibles y una bicicleta no activa
     Y otra estación del mismo municipio con hueco libre
     Y un ciudadano registrado, con la cuenta confirmada y la cuota de 100 € pagada
+    Y que el ciudadano tiene activada la verificación en dos pasos
     Y que el ciudadano no tiene ninguna bicicleta sin devolver
 
   # Caso de uso Alquilar, escenario normal (sección 6.2.2)
@@ -33,3 +34,11 @@ Característica: Alquilar una bicicleta
     Y la bicicleta deja de estar disponible en la estación de origen
     # Paso 8
     Y el simulador ha iniciado la ruta de la bicicleta
+
+  # Cambio: batería mínima para alquilar (RN-ALQ-04, umbral app.bateria-minima-alquiler)
+  Escenario: No se puede alquilar una bicicleta con menos batería que el mínimo
+    Dado que una bicicleta de la estación tiene menos batería que el mínimo para alquilar
+    Y que el ciudadano ha iniciado sesión en feus
+    Cuando el navegador obtiene su ubicación junto a la estación de recarga
+    Entonces la bicicleta con poca batería se muestra pero no se puede elegir
+    Y bealquileres rechaza alquilarla con un 409 y la bicicleta sigue en la estación

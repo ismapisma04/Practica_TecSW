@@ -41,6 +41,8 @@ export interface Bici {
   preasignada: boolean;
   alquilada: boolean;
   observacion: string | null;
+  /** RN-ALQ-04: false si la batería está por debajo del mínimo para alquilar */
+  alquilable?: boolean | null;
 }
 
 export interface Precio {

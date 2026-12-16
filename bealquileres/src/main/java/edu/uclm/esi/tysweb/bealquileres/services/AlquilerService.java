@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -39,9 +40,21 @@ public class AlquilerService {
     private final EstacionService estacionService;
     private final SimuladorClient simulador;
     private final RutaAPieClient rutas;
+    /** RN-ALQ-04: batería mínima (%) para poder alquilar, configurable */
+    private final double bateriaMinima;
+    /** RN-BIC-01: km que recorre una bici con el 100 % */
+    private final double autonomiaKm;
+    /** RN-ALQ-05: la ruta por calles es más larga que la línea recta; margen aplicado */
+    private final double factorRuta;
 
     public AlquilerService(AlquilerDao dao, EstacionDao estacionDao, VehiculoDao vehiculoDao,
-            EstacionService estacionService, SimuladorClient simulador, RutaAPieClient rutas) {
+            EstacionService estacionService, SimuladorClient simulador, RutaAPieClient rutas,
+            @Value("${app.bateria-minima-alquiler:20}") double bateriaMinima,
+            @Value("${app.autonomia-km:50}") double autonomiaKm,
+            @Value("${app.factor-ruta:1.4}") double factorRuta) {
+        this.bateriaMinima = bateriaMinima;
+        this.autonomiaKm = autonomiaKm;
+        this.factorRuta = factorRuta;
         this.dao = dao;
         this.estacionDao = estacionDao;
         this.vehiculoDao = vehiculoDao;
@@ -88,11 +101,21 @@ public class AlquilerService {
         return rutas.ruta(lat, lon, e.getLatitud(), e.getLongitud());
     }
 
-    /** Paso 3: bicis disponibles (activas, con su batería) en la estación. */
+    /**
+     * Paso 3: bicis disponibles (activas, con su batería) en la estación. Las que no
+     * llegan a la batería mínima se devuelven con alquilable=false para que feus las
+     * muestre deshabilitadas (RN-ALQ-04).
+     */
     public List<VehiculoDto> disponibles(Long estacionId) {
         if (!estacionDao.existsById(estacionId))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "La estación no existe");
-        return vehiculoDao.findDisponibles(estacionId).stream().map(VehiculoDto::of).toList();
+        return vehiculoDao.findDisponibles(estacionId).stream()
+                .map(v -> VehiculoDto.of(v, bateriaSuficiente(v)))
+                .toList();
+    }
+
+    private boolean bateriaSuficiente(Vehiculo v) {
+        return v.getBateria() == null || v.getBateria() >= bateriaMinima;
     }
 
     /** Destinos posibles: estaciones del mismo municipio con algún hueco libre. */
@@ -108,15 +131,16 @@ public class AlquilerService {
     }
 
     /**
-     * Alquilar (RN-ALQ-01, RN-ALQ-02, RN-BIC-04, RC-CON-01). Todo en una transacción:
-     * si el simulador no puede iniciar el trayecto, no queda nada a medias (RC-REL-01).
+     * Alquilar (RN-ALQ-01, RN-ALQ-02, RN-ALQ-04, RN-ALQ-05, RN-BIC-04, RC-CON-01). Todo
+     * en una transacción: si el simulador no puede iniciar el trayecto, no queda nada a
+     * medias (RC-REL-01).
      */
     @Transactional
     public AlquilerDto alquilar(UsuarioSesionDto u, Long vehiculoId, Long destinoId) {
         if (!u.cuotaPagada())
             throw new ResponseStatusException(HttpStatus.PAYMENT_REQUIRED,
                     "Debes pagar la cuota de alta de 100 euros antes de alquilar");
-        if (dao.existsByEmailCiudadanoAndEstado(u.email(), Alquiler.EN_CURSO))
+        if (dao.existsByAbiertoPor(u.email()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Tienes una bicicleta sin devolver: termina ese trayecto primero");
 
@@ -125,6 +149,10 @@ public class AlquilerService {
         Estacion origen = v.getEstacion();
         if (origen == null || v.isAlquilada() || !Boolean.TRUE.equals(v.getActivo()) || !v.isAsignadaDefinitiva())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La bicicleta no está disponible");
+        // RN-ALQ-04: no se alquila una bici con menos batería que el mínimo configurado
+        if (!bateriaSuficiente(v))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La bicicleta tiene menos del "
+                    + Math.round(bateriaMinima) + " % de batería y no se puede alquilar");
         if (destinoId == null)
             throw new IllegalArgumentException("Falta la estación de destino");
         if (destinoId.equals(origen.getId()))
@@ -148,6 +176,14 @@ public class AlquilerService {
             throw new IllegalArgumentException("El destino debe estar en el mismo municipio");
         if (estacionService.ocupacion(destino) >= destino.getCapacidad())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La estación de destino está llena");
+        // RN-ALQ-05: la batería debe alcanzar para llegar al destino (estimación: línea
+        // recta por un factor de rodeo; 1 % de batería = autonomiaKm/100 km, RN-BIC-01)
+        double kmEstimados = Geo.metros(origen.getLatitud(), origen.getLongitud(),
+                destino.getLatitud(), destino.getLongitud()) / 1000.0 * factorRuta;
+        double kmDisponibles = (v.getBateria() == null ? 100 : v.getBateria()) / 100.0 * autonomiaKm;
+        if (kmEstimados > kmDisponibles)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "La batería de la bicicleta no alcanza para llegar a esa estación de destino");
 
         // Datos que se necesitan después: el UPDATE siguiente limpia el contexto de persistencia
         String municipio = origen.getMunicipio().getName();
@@ -157,7 +193,7 @@ public class AlquilerService {
         Long origenId = origen.getId();
 
         // RC-CON-01: solo uno de dos alquileres simultáneos de la misma bici obtiene 1
-        if (vehiculoDao.retirarParaAlquiler(v.getId(), origenId) != 1)
+        if (vehiculoDao.retirarParaAlquiler(v.getId(), origenId, bateriaMinima) != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Otra persona acaba de alquilar esta bicicleta");
 
         Alquiler a = new Alquiler();
@@ -185,7 +221,10 @@ public class AlquilerService {
 
     /**
      * Dejar (RN-ALQ-03): lo llama el simulador al llegar a la estación de destino.
-     * Idempotente: si el simulador reintenta, no se procesa dos veces.
+     * Idempotente: si el simulador reintenta, no se procesa dos veces. Cierra tanto
+     * alquileres EN_CURSO como EXCEDIDOS. Si mientras tanto un empleado marcó la bici
+     * como no activa, la devolución se registra igual (el ciudadano no queda bloqueado
+     * por RN-ALQ-02) y la bici queda en la estación sin ofrecerse (RN-BIC-04).
      */
     @Transactional
     public AlquilerDto dejar(Long alquilerId, Double distanciaMetros, Double bateria) {

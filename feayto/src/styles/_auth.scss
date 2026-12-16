@@ -704,3 +704,16 @@
   30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
   40%, 60% { transform: translate3d(4px, 0, 0); }
 }
+
+/* Enlace dentro del aviso del paso 2FA ("Usar otra cuenta") */
+.hint .link-btn {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--brand-700);
+  text-decoration: underline;
+  cursor: pointer;
+  &:hover { color: var(--brand-600); }
+}

@@ -79,6 +79,16 @@ public class SmtpConfirmationEmailSender implements ConfirmationEmailSender {
     }
 
     @Override
+    public void sendAlquilerExcedido(String email, String matricula, long minutos) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from); message.setTo(email);
+        message.setSubject("Tu alquiler de eBici ha superado el tiempo máximo");
+        message.setText("Hola:\n\nLlevas más de " + minutos + " minutos con la bicicleta " + matricula
+                + ".\nEl alquiler se ha marcado como excedido. Dirígete a la estación de destino para terminarlo.");
+        mailSender.send(message);
+    }
+
+    @Override
     public void sendAccountConfirmed(String email) {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(from); message.setTo(email);

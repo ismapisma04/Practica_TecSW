@@ -36,6 +36,7 @@ import edu.uclm.esi.tysweb.beusu.dto.RegistroRequest;
 import edu.uclm.esi.tysweb.beusu.dto.UsuarioSesionDto;
 import edu.uclm.esi.tysweb.beusu.dto.Verify2FARequest;
 import edu.uclm.esi.tysweb.beusu.model.User;
+import edu.uclm.esi.tysweb.beusu.security.Tokens;
 import edu.uclm.esi.tysweb.beusu.services.UsersService;
 import jakarta.validation.Valid;
 
@@ -135,23 +136,26 @@ public class UsersController {
             return ResponseEntity.ok(new LoginResponse(null, user.getUserName(), user.getEmail(), user.getTipo(), true));
         Duration maxAge = usersService.getSessionTokenValidity();
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, cookie("sessionToken", user.getSessionToken(), maxAge))
+                .header(HttpHeaders.SET_COOKIE, cookie("sessionToken", result.sessionToken(), maxAge))
                 .header(HttpHeaders.SET_COOKIE, cookie("nombre", user.getUserName(), maxAge))
-                .body(new LoginResponse(user.getSessionToken(), user.getUserName(), user.getEmail(), user.getTipo(), false));
+                .body(new LoginResponse(result.sessionToken(), user.getUserName(), user.getEmail(), user.getTipo(), false));
     }
 
     /**
-     * GET /users/validateSession?sessionToken=... (RT-AUT-02). El token puede llegar
-     * como parámetro, como cabecera "sessionToken" o como cookie. Devuelve los datos
-     * del usuario (incluido el municipio) o 401 si la sesión no es válida.
+     * GET /users/validateSession (RT-AUT-02). El token llega preferentemente en la
+     * cabecera "Authorization: Bearer ..." (así lo envía bealquileres y no queda en
+     * ningún log de URLs, RC-SEC-05); por compatibilidad se aceptan también la cabecera
+     * "sessionToken", el parámetro y la cookie. Devuelve los datos del usuario (incluido
+     * el municipio) o 401 si la sesión no es válida.
      */
     @GetMapping({"/validateSession", "/session/validate"})
     public UsuarioSesionDto validateSession(
             @RequestParam(required = false) String sessionToken,
             @RequestParam(required = false) String token,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestHeader(name = "sessionToken", required = false) String headerToken,
             @CookieValue(name = "sessionToken", required = false) String cookieToken) {
-        String t = firstNonBlank(sessionToken, token, headerToken, cookieToken);
+        String t = Tokens.firstNonBlank(Tokens.bearer(authorization), headerToken, sessionToken, token, cookieToken);
         return UsuarioSesionDto.of(usersService.validateSession(t));
     }
 
@@ -159,9 +163,10 @@ public class UsersController {
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
             @RequestParam(required = false) String sessionToken,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestHeader(name = "sessionToken", required = false) String headerToken,
             @CookieValue(name = "sessionToken", required = false) String cookieToken) {
-        usersService.logout(firstNonBlank(sessionToken, headerToken, cookieToken));
+        usersService.logout(Tokens.firstNonBlank(Tokens.bearer(authorization), headerToken, sessionToken, cookieToken));
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, cookie("sessionToken", "", Duration.ZERO))
                 .header(HttpHeaders.SET_COOKIE, cookie("nombre", "", Duration.ZERO))
@@ -175,9 +180,10 @@ public class UsersController {
     @GetMapping(value = "/firma", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> firma(
             @RequestParam(required = false) String sessionToken,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestHeader(name = "sessionToken", required = false) String headerToken,
             @CookieValue(name = "sessionToken", required = false) String cookieToken) {
-        byte[] png = usersService.getFirma(firstNonBlank(sessionToken, headerToken, cookieToken));
+        byte[] png = usersService.getFirma(Tokens.firstNonBlank(Tokens.bearer(authorization), headerToken, sessionToken, cookieToken));
         return ResponseEntity.ok()
                 .contentType(MediaType.IMAGE_PNG)
                 .cacheControl(CacheControl.noStore())
@@ -220,18 +226,20 @@ public class UsersController {
     @PostMapping({"/activate2FA", "/activate2fa", "/activar2FA", "/activar2fa"})
     public ResponseEntity<String> activate2FA(
             @RequestParam(required = false) String sessionToken,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestHeader(name = "sessionToken", required = false) String headerToken,
             @CookieValue(name = "sessionToken", required = false) String cookieToken) {
-        User user = usersService.validateSession(firstNonBlank(sessionToken, headerToken, cookieToken));
+        User user = usersService.validateSession(Tokens.firstNonBlank(Tokens.bearer(authorization), headerToken, sessionToken, cookieToken));
         return ResponseEntity.ok(usersService.activar2FA(user.getEmail()));
     }
 
     @PostMapping({"/verify2FACode", "/verify2facode", "/verify2FA", "/verify2fa", "/confirm2FaCode"})
     public ResponseEntity<Void> verify2FACode(@Valid @RequestBody Verify2FARequest body,
             @RequestParam(required = false) String sessionToken,
+            @RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) String authorization,
             @RequestHeader(name = "sessionToken", required = false) String headerToken,
             @CookieValue(name = "sessionToken", required = false) String cookieToken) {
-        User user = usersService.validateSession(firstNonBlank(sessionToken, headerToken, cookieToken));
+        User user = usersService.validateSession(Tokens.firstNonBlank(Tokens.bearer(authorization), headerToken, sessionToken, cookieToken));
         usersService.confirm2FaCode(user.getEmail(), body.code());
         return ResponseEntity.ok().build();
     }
@@ -245,11 +253,5 @@ public class UsersController {
     private static String cookie(String name, String value, Duration maxAge) {
         String encoded = URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
         return ResponseCookie.from(name, encoded).path("/").maxAge(maxAge).sameSite("Lax").build().toString();
-    }
-
-    static String firstNonBlank(String... values) {
-        for (String v : values)
-            if (v != null && !v.isBlank()) return v;
-        return null;
     }
 }

@@ -16,7 +16,11 @@ export class CustomWorld extends World {
   origen!: Estacion;
   matriculaNoActiva!: string;
   /** token: sesión abierta por la API al prepararlo (la del escenario la abre el login por la UI) */
-  ciudadano!: { email: string; pwd: string; token: string };
+  ciudadano!: { email: string; pwd: string; token: string; secreto2FA?: string };
+  /** Bici a la que el escenario le ha bajado la batería (RN-ALQ-04) */
+  biciPocaBateria?: { id: number; matricula: string };
+  /** Acciones para dejar los datos como estaban al acabar el escenario (reejecutable, 12.1) */
+  limpiezas: (() => Promise<void>)[] = [];
 
   // --- Datos que se eligen durante el escenario
   matriculaElegida = '';
@@ -50,6 +54,9 @@ Before(async function (this: CustomWorld) {
 });
 
 After(async function (this: CustomWorld) {
+  for (const limpiar of this.limpiezas.reverse()) {
+    try { await limpiar(); } catch (e) { console.warn('Limpieza fallida:', (e as Error).message); }
+  }
   await this.context?.close();
   await this.browser?.close();
 });

@@ -25,10 +25,13 @@ import edu.uclm.esi.tysweb.bealquileres.dto.UsuarioSesionDto;
 public class BeusuClient {
 
     private final RestClient restClient;
+    private final String apiKey;
 
     public BeusuClient(@Value("${beusu.url:http://localhost:8080}") String beusuUrl,
             @Value("${beusu.connect-timeout-ms:2000}") long connectTimeoutMs,
-            @Value("${beusu.read-timeout-ms:3000}") long readTimeoutMs) {
+            @Value("${beusu.read-timeout-ms:3000}") long readTimeoutMs,
+            @Value("${internal.api-key:}") String apiKey) {
+        this.apiKey = apiKey;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
         factory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
@@ -43,7 +46,9 @@ public class BeusuClient {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Falta el token de sesión");
         try {
             UsuarioSesionDto usuario = restClient.get()
-                    .uri(uri -> uri.path("/users/validateSession").queryParam("sessionToken", sessionToken).build())
+                    // En la cabecera, no en la URL: así el token no acaba en logs de acceso (RC-SEC-05)
+                    .uri("/users/validateSession")
+                    .header("Authorization", "Bearer " + sessionToken)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (request, response) -> {
                         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesión no válida o caducada");
@@ -57,6 +62,23 @@ public class BeusuClient {
         } catch (RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "El servicio de usuarios no está disponible. Inténtalo más tarde.");
+        }
+    }
+
+    /**
+     * Pide a beusu que avise por correo al ciudadano de que su alquiler ha superado la
+     * duración máxima (bealquileres no tiene servicio de correo). Devuelve false si no
+     * se ha podido: se reintentará en la siguiente pasada (RC-DISP-01).
+     */
+    public boolean avisarAlquilerExcedido(String email, String matricula, long minutos) {
+        try {
+            restClient.post().uri("/internal/avisos/alquiler-excedido")
+                    .header("X-Internal-Key", apiKey)
+                    .body(java.util.Map.of("email", email, "matricula", matricula, "minutos", minutos))
+                    .retrieve().toBodilessEntity();
+            return true;
+        } catch (RestClientException e) {
+            return false;
         }
     }
 }

@@ -91,7 +91,7 @@ export class UsuarioService {
   getFirma(): Observable<Blob> {
     return this.http.get(`${this.apiUrl}/firma`, {
       responseType: 'blob',
-      headers: { sessionToken: this.getSessionToken() ?? '' }
+      headers: { Authorization: `Bearer ${this.getSessionToken() ?? ''}` }
     });
   }
 
@@ -122,7 +122,7 @@ export class UsuarioService {
     const token = this.getSessionToken() ?? '';
     this.isCheckingSession = true;
     return this.http
-      .get<UsuarioSesion>(`${this.apiUrl}/validateSession`, { params: { sessionToken: token } })
+      .get<UsuarioSesion>(`${this.apiUrl}/validateSession`, { headers: { Authorization: `Bearer ${token}` } })
       .pipe(
         tap(user => this.usuarioSubject.next(user)),
         finalize(() => {
@@ -144,7 +144,7 @@ export class UsuarioService {
       terminar();
       return;
     }
-    this.http.post(`${this.apiUrl}/logout`, null, { params: { sessionToken: token } }).subscribe({
+    this.http.post(`${this.apiUrl}/logout`, null, { headers: { Authorization: `Bearer ${token}` } }).subscribe({
       next: terminar,
       error: terminar
     });
@@ -176,13 +176,13 @@ export class UsuarioService {
   public activate2FA(_email?: string): Observable<string> {
     return this.http.post(`${this.apiUrl}/activate2FA`, {}, {
       responseType: 'text',
-      headers: { sessionToken: this.getSessionToken() ?? '' }
+      headers: { Authorization: `Bearer ${this.getSessionToken() ?? ''}` }
     });
   }
 
   public verify2FACode(email: string, code: number): Observable<void> {
     return this.http.post<void>(`${this.apiUrl}/verify2FACode`, { email, code }, {
-      headers: { sessionToken: this.getSessionToken() ?? '' }
+      headers: { Authorization: `Bearer ${this.getSessionToken() ?? ''}` }
     });
   }
 

@@ -4,9 +4,12 @@ import { expect } from 'playwright/test';
 import { CustomWorld } from '../support/world';
 import { FEUS_URL } from '../support/config';
 import {
-  alquilerActual, bicisDisponibles, bicisEnSimulador,
-  crearCiudadanoConCuota, prepararDestinoConHueco, prepararEstacionOrigen
+  activar2FA, alquilerActual, bicisDisponibles, bicisEnSimulador, crearCiudadanoConCuota, destinosDesde,
+  fijarBateria, intentarAlquilar, loginCon2FA, prepararDestinoConHueco, prepararEstacionOrigen, totp
 } from '../support/api';
+
+/** Debe coincidir con app.bateria-minima-alquiler de bealquileres */
+const BATERIA_MINIMA = Number(process.env['E2E_BATERIA_MINIMA'] ?? 20);
 
 // =================================================================== Antecedentes
 
@@ -29,7 +32,16 @@ Given('un ciudadano registrado, con la cuenta confirmada y la cuota de 100 € p
 Given('que el ciudadano no tiene ninguna bicicleta sin devolver', async function (this: CustomWorld) {
   // RN-ALQ-02: comprobado antes de empezar, así un fallo aquí no se confunde con uno del caso de uso
   const actual = await alquilerActual(this.ciudadano.token);
-  assert.ok(!actual || actual.estado !== 'EN_CURSO', 'El ciudadano de prueba ya tiene una bici sin devolver');
+  assert.ok(!actual || actual.estado === 'DEVUELTO', 'El ciudadano de prueba ya tiene una bici sin devolver');
+});
+
+Given('que el ciudadano tiene activada la verificación en dos pasos', async function (this: CustomWorld) {
+  // Criterio "Doble factor": la prueba sigue siendo automática porque conoce el secreto TOTP
+  this.ciudadano.secreto2FA = await activar2FA(this.ciudadano.email, this.ciudadano.token);
+  const r = await loginCon2FA(this.ciudadano.email, this.ciudadano.secreto2FA);
+  assert.ok(r.sinCodigo, 'Con 2FA activado, el login sin código no debe dar token de sesión');
+  assert.ok(r.conCodigo, 'Con el código TOTP correcto el login debe dar token de sesión');
+  this.ciudadano.token = r.conCodigo!; // el login nuevo sustituye a la sesión anterior
 });
 
 // =================================================================== Paso 1: login
@@ -39,9 +51,49 @@ Given('que el ciudadano ha iniciado sesión en feus', async function (this: Cust
   await this.page.locator('[formControlName="email"]').fill(this.ciudadano.email);
   await this.page.locator('[formControlName="pwd"]').fill(this.ciudadano.pwd);
   await this.page.locator('button[type="submit"]').click();
+  if (this.ciudadano.secreto2FA) {
+    // Segundo factor: feus pide el código y el test lo calcula con el secreto TOTP
+    const campo = this.page.locator('#login-2fa');
+    await expect(campo).toBeVisible();
+    await campo.fill(totp(this.ciudadano.secreto2FA));
+    await this.page.locator('button[type="submit"]').click();
+  }
   await this.page.waitForURL('**/alquilar');
   await expect(this.page.getByRole('heading', { name: 'Alquila una bicicleta' })).toBeVisible();
 });
+
+// =================================================================== Batería mínima (RN-ALQ-04)
+
+Given('que una bicicleta de la estación tiene menos batería que el mínimo para alquilar',
+  async function (this: CustomWorld) {
+    const disponibles = await bicisDisponibles(this.ciudadano.token, this.origen.id);
+    assert.ok(disponibles.length >= 3, 'Hacen falta al menos 3 bicis disponibles en la estación de origen');
+    const bici = disponibles[disponibles.length - 1];
+    await fijarBateria(bici.id, Math.max(0, BATERIA_MINIMA - 10));
+    this.biciPocaBateria = { id: bici.id, matricula: bici.matricula };
+    // Al acabar se le devuelve la batería: la siguiente ejecución parte del mismo estado
+    this.limpiezas.push(() => fijarBateria(bici.id, 100));
+  });
+
+Then('la bicicleta con poca batería se muestra pero no se puede elegir', async function (this: CustomWorld) {
+  const tarjeta = this.page.locator('.bike-card', { hasText: this.biciPocaBateria!.matricula });
+  await expect(tarjeta).toBeVisible();
+  await expect(tarjeta).toBeDisabled();
+  await expect(tarjeta).toContainText('Batería insuficiente');
+});
+
+Then('bealquileres rechaza alquilarla con un 409 y la bicicleta sigue en la estación',
+  async function (this: CustomWorld) {
+    // La regla está en el back, no solo en el front: se intenta saltando la UI
+    const token = await this.tokenCiudadano();
+    const [destino] = await destinosDesde(token, this.origen.id);
+    assert.ok(destino, 'No hay estación de destino con hueco');
+    assert.equal(await intentarAlquilar(token, this.biciPocaBateria!.id, destino.id), 409);
+    const sigue = (await bicisDisponibles(token, this.origen.id)).find(v => v.id === this.biciPocaBateria!.id);
+    assert.ok(sigue, 'La bici con poca batería debería seguir en la estación');
+    assert.equal(await alquilerActual(token).then(a => Boolean(a && a.estado !== 'DEVUELTO')), false,
+      'No se debe haber creado ningún alquiler');
+  });
 
 // =================================================================== Paso 2: ubicación
 
@@ -114,7 +166,7 @@ Then('bealquileres registra el alquiler de esa bicicleta a nombre del ciudadano'
   assert.equal(alquiler.origen, this.origen.nombre);
   assert.equal(alquiler.destino, this.destinoElegido);
   // Con el simulador muy acelerado la bici podría haber llegado ya (Dejar)
-  assert.ok(['EN_CURSO', 'DEVUELTO'].includes(alquiler.estado), `Estado inesperado: ${alquiler.estado}`);
+  assert.ok(['EN_CURSO', 'EXCEDIDO', 'DEVUELTO'].includes(alquiler.estado), `Estado inesperado: ${alquiler.estado}`);
 });
 
 Then('la bicicleta deja de estar disponible en la estación de origen', async function (this: CustomWorld) {

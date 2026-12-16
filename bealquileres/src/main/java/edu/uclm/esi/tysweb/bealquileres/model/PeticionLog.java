@@ -35,8 +35,17 @@ public class PeticionLog {
     private long duracionMs;
     @Column(length = 64)
     private String ip;
+    /** Email del usuario autenticado (null si la petición no llevaba sesión válida). Nunca el token. */
+    @Column(length = 255)
+    private String usuario;
 
     protected PeticionLog() { }
+
+    public PeticionLog(Instant instante, String metodo, String recurso, int estado, long duracionMs, String ip,
+            String usuario) {
+        this(instante, metodo, recurso, estado, duracionMs, ip);
+        this.usuario = usuario;
+    }
 
     public PeticionLog(Instant instante, String metodo, String recurso, int estado, long duracionMs, String ip) {
         this.instante = instante;
@@ -56,4 +65,5 @@ public class PeticionLog {
     public String getResultado() { return resultado; }
     public long getDuracionMs() { return duracionMs; }
     public String getIp() { return ip; }
+    public String getUsuario() { return usuario; }
 }

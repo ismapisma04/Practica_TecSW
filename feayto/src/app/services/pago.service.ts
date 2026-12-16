@@ -17,7 +17,7 @@ export class PagoService {
   private stripePromise?: Promise<any>;
 
   private headers() {
-    return { sessionToken: this.usuario.getSessionToken() ?? '' };
+    return { Authorization: `Bearer ${this.usuario.getSessionToken() ?? ''}` };
   }
 
   config() { return this.http.get<PaymentsConfig>(`${this.api}/config`); }

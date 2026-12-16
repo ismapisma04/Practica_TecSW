@@ -47,6 +47,7 @@
   .btn-logout {
     padding: .5rem .9rem; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .25);
     background: rgba(255, 255, 255, .1); color: #fff; font: inherit; font-size: .82rem; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap;
     &:hover { background: rgba(255, 255, 255, .2); }
   }
 }
@@ -172,6 +173,14 @@
   small { color: var(--ink-500); font-size: .8rem; }
 
   &:hover { transform: translateY(-2px); border-color: var(--brand-500); }
+  // RN-ALQ-04: bici con poca batería, visible pero deshabilitada
+  &.sin-bateria, &:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+    filter: grayscale(.6);
+    &:hover { transform: none; border-color: var(--line); }
+  }
+  .aviso-bateria { color: #b91c1c; font-weight: 600; }
   &.active {
     border-color: var(--brand-600);
     background: var(--brand-50);
@@ -242,6 +251,9 @@
 
 @media (max-width: 600px) {
   .topbar .hello { display: none; }
+  .topbar { padding: .8rem 1rem; }
+  .topbar .user { gap: .5rem; }
+  .topbar .btn-label { display: none; }
   .firma-card { flex-direction: column; align-items: stretch; text-align: center; img { width: 100%; max-width: none; } }
   .hero-card, .trip, .done { padding: 1.5rem; }
   .route { flex-direction: column; svg { transform: rotate(90deg); } }

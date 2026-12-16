@@ -44,16 +44,18 @@ public interface VehiculoDao extends JpaRepository<Vehiculo, Long> {
     List<Vehiculo> findDisponibles(@Param("estacionId") Long estacionId);
 
     /**
-     * Retira la bici de la estación SOLO si sigue disponible. Un único UPDATE
-     * condicional: si dos ciudadanos la alquilan a la vez, solo uno obtiene 1 (RC-CON-01).
+     * Retira la bici de la estación SOLO si sigue disponible y con batería suficiente
+     * (RN-ALQ-04). Un único UPDATE condicional: si dos ciudadanos la alquilan a la vez,
+     * solo uno obtiene 1 (RC-CON-01).
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
         update Vehiculo v set v.alquilada = true, v.estacion = null
         where v.id = :id and v.estacion.id = :origenId and v.alquilada = false
-          and v.activo = true and v.preasignadoHasta is null
+          and v.activo = true and v.preasignadoHasta is null and v.bateria >= :bateriaMinima
         """)
-    int retirarParaAlquiler(@Param("id") Long id, @Param("origenId") Long origenId);
+    int retirarParaAlquiler(@Param("id") Long id, @Param("origenId") Long origenId,
+            @Param("bateriaMinima") double bateriaMinima);
 
     /** Fin de preasignaciones caducadas (RN-COM-02): las bicis vuelven a estar libres */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

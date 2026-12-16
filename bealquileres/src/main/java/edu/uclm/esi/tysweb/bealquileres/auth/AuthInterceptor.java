@@ -14,8 +14,9 @@ import jakarta.servlet.http.HttpServletResponse;
  * beusu. El usuario certificado (con su municipio) queda en el atributo
  * {@link #USUARIO} de la petición para que lo usen los controladores.
  *
- * El token se acepta como cabecera "sessionToken" (lo que envía feayto), como
- * parámetro ?sessionToken=... o como cookie.
+ * El token viaja en la cabecera estándar "Authorization: Bearer ..." (lo que envían
+ * feayto y feus). Por compatibilidad (pruebas JMeter, Cucumber) se aceptan también la
+ * cabecera "sessionToken", el parámetro ?sessionToken=... y la cookie.
  */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
@@ -39,6 +40,9 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     static String extractToken(HttpServletRequest request) {
+        String auth = request.getHeader("Authorization");
+        if (auth != null && auth.regionMatches(true, 0, "Bearer ", 0, 7) && !auth.substring(7).isBlank())
+            return auth.substring(7).trim();
         String token = request.getHeader(HEADER);
         if (token != null && !token.isBlank()) return token;
         token = request.getParameter("sessionToken");

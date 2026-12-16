@@ -11,12 +11,19 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 
-/** Alquiler (sección 4.5): EN_CURSO (alquilada / en ruta) -> DEVUELTO (llegada a destino). */
+/**
+ * Alquiler (sección 4.5, Figura 5):
+ *   EN_CURSO --(llega a destino)--> DEVUELTO
+ *   EN_CURSO --(dura más de app.alquiler-max-minutos)--> EXCEDIDO --(llega a destino)--> DEVUELTO
+ * EXCEDIDO es un estado nuevo (RN-ALQ-06): el alquiler sigue abierto, pero se ha avisado
+ * por correo al ciudadano de que ha superado la duración máxima.
+ */
 @Entity
 public class Alquiler {
 
     public static final String EN_CURSO = "EN_CURSO";
     public static final String DEVUELTO = "DEVUELTO";
+    public static final String EXCEDIDO = "EXCEDIDO";
 
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -51,6 +58,8 @@ public class Alquiler {
     private Double bateriaInicial;
     private Double bateriaFinal;
     private Double distanciaMetros;
+    /** Cuándo se avisó por correo de que estaba excedido (null: aún no se ha podido avisar) */
+    private Instant avisoExcedido;
 
     public Long getId() { return id; }
     public String getEmailCiudadano() { return emailCiudadano; }
@@ -68,6 +77,8 @@ public class Alquiler {
     public void setBateriaInicial(Double b) { this.bateriaInicial = b; }
     public Double getBateriaFinal() { return bateriaFinal; }
     public Double getDistanciaMetros() { return distanciaMetros; }
+    public Instant getAvisoExcedido() { return avisoExcedido; }
+    public boolean isAbierto() { return !DEVUELTO.equals(estado); }
 
     public void devolver(double distanciaMetros, double bateriaFinal) {
         this.estado = DEVUELTO;

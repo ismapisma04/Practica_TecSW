@@ -5,7 +5,8 @@ import { Bici, Estacion } from '../model/Gestion';
 
 export interface Alquiler {
   id: number;
-  estado: 'EN_CURSO' | 'DEVUELTO';
+  /** EXCEDIDO (RN-ALQ-06): sigue en ruta, pero ha superado la duración máxima */
+  estado: 'EN_CURSO' | 'EXCEDIDO' | 'DEVUELTO';
   matricula: string;
   vehiculoId: number;
   origen: string;

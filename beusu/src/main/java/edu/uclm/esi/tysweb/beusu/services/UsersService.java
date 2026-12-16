@@ -14,9 +14,15 @@ import edu.uclm.esi.tysweb.beusu.dao.FirmaDao;
 import edu.uclm.esi.tysweb.beusu.dao.UserDao;
 import java.util.Arrays;
 import java.util.Base64;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import edu.uclm.esi.tysweb.beusu.security.Tokens;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -44,6 +50,46 @@ public class UsersService {
     @Autowired
     public void setFirmaDao(FirmaDao firmaDao) {
         this.firmaDao = firmaDao;
+    }
+
+    /**
+     * Reloj inyectable (RT-CONF-01/02): en las pruebas se sustituye por uno adelantado
+     * (Clock.offset) para comprobar que un token caducado se rechaza sin esperar.
+     */
+    private Clock clock = Clock.systemDefaultZone();
+
+    @Autowired
+    public void setClock(Clock clock) {
+        this.clock = clock;
+    }
+
+    /**
+     * Ejecutor de correos que no deben retrasar la respuesta (RC-SEC-03). Por defecto
+     * síncrono (pruebas unitarias); en Spring, el pool de tareas de la aplicación.
+     */
+    private Executor mailExecutor = Runnable::run;
+
+    @Autowired
+    public void setMailExecutor(@Qualifier("applicationTaskExecutor") Executor mailExecutor) {
+        this.mailExecutor = mailExecutor;
+    }
+
+    private Instant ahora() {
+        return Instant.now(clock);
+    }
+
+    /** Ejecuta la tarea en segundo plano cuando la transacción actual haya hecho commit. */
+    private void enSegundoPlanoTrasCommit(Runnable tarea) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    mailExecutor.execute(tarea);
+                }
+            });
+        } else {
+            mailExecutor.execute(tarea);
+        }
     }
 
     @Autowired
@@ -96,7 +142,8 @@ public class UsersService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El municipio indicado no existe");
         }
         String token = nuevoToken();
-        User user = new User(body, token, Instant.now().plus(confirmationTokenValidity));
+        // En la BD solo se guarda el hash del token; el correo lleva el token en claro (RC-SEC-01)
+        User user = new User(body, Tokens.hash(token), ahora().plus(confirmationTokenValidity));
         user.setTipo(User.EMPLEADO);
         return guardarYEnviarConfirmacion(currentUser, user, body.pwd1(), token);
     }
@@ -118,8 +165,8 @@ public class UsersService {
         user.setEmail(body.email());
         user.setTipo(User.CIUDADANO);
         user.setCuotaPagada(false);
-        user.setConfirmationToken(token);
-        user.setConfirmationTokenExpiresAt(Instant.now().plus(confirmationTokenValidity));
+        user.setConfirmationToken(Tokens.hash(token));
+        user.setConfirmationTokenExpiresAt(ahora().plus(confirmationTokenValidity));
         return guardarYEnviarConfirmacion(currentUser, user, body.pwd1(), token);
     }
 
@@ -164,6 +211,10 @@ public class UsersService {
         return currentUser;
     }
 
+    /**
+     * Token de un solo uso: UUID aleatorio, generado con SecureRandom (122 bits de
+     * entropía). Un número secuencial o la hora serían predecibles.
+     */
     private static String nuevoToken() {
         return UUID.randomUUID().toString().replace("-", "");
     }
@@ -194,15 +245,15 @@ public class UsersService {
      */
     @Transactional
     public User confirmAccount(String token) {
-        User user = dao.findByConfirmationToken(token)
+        User user = dao.findByConfirmationToken(Tokens.hash(token))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "El enlace de confirmación no existe"));
         if (user.isActivo())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La cuenta ya estaba confirmada");
-        if (user.getConfirmationTokenExpiresAt() == null || user.getConfirmationTokenExpiresAt().isBefore(Instant.now()))
+        if (user.getConfirmationTokenExpiresAt() == null || user.getConfirmationTokenExpiresAt().isBefore(ahora()))
             throw new ResponseStatusException(HttpStatus.GONE,
                     "El enlace de confirmación ha caducado. Vuelve a registrarte.");
         user.setActivo(true);
-        user.setConfirmedAt(Instant.now());
+        user.setConfirmedAt(ahora());
         dao.save(user);
         try {
             confirmationEmailSender.sendAccountConfirmed(user.getEmail());
@@ -218,13 +269,20 @@ public class UsersService {
         return confirmAccount(token);
     }
 
-    /** Resultado del login: el usuario y si falta el segundo factor. */
-    public record LoginResult(User user, boolean requires2FA) { }
+    /**
+     * Resultado del login: el usuario, si falta el segundo factor y el token de sesión
+     * en claro (en la BD solo queda su hash, así que no se puede leer del usuario).
+     */
+    public record LoginResult(User user, boolean requires2FA, String sessionToken) {
+        public LoginResult(User user, boolean requires2FA) { this(user, requires2FA, null); }
+    }
 
     /**
      * Login (RT-AUT-01): valida credenciales y genera un token de sesión opaco.
      * 401 si las credenciales no son correctas; 403 si la cuenta no está confirmada.
-     * Si la cuenta tiene 2FA activado hace falta además el código de Google Authenticator.
+     * Si la cuenta tiene 2FA activado hace falta además el código de Google Authenticator:
+     * sin él no se emite ningún token, ni siquiera uno intermedio, así que no hay nada con
+     * lo que llamar a bealquileres saltándose el segundo factor (RC-SEC-02).
      */
     @Transactional
     public LoginResult login(LoginRequest request) {
@@ -241,8 +299,8 @@ public class UsersService {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Código de verificación incorrecto");
         }
         String token = UUID.randomUUID().toString();
-        user.setSessionToken(token, Instant.now().plus(sessionTokenValidity));
-        return new LoginResult(dao.save(user), false);
+        user.setSessionToken(Tokens.hash(token), ahora().plus(sessionTokenValidity));
+        return new LoginResult(dao.save(user), false, token);
     }
 
     /** Marca la cuota del ciudadano como pagada (RN-CIU-02). */
@@ -258,20 +316,31 @@ public class UsersService {
         return sessionTokenValidity;
     }
 
+    /**
+     * Solicitar nueva contraseña (RC-SEC-03). La respuesta es la misma exista o no la
+     * cuenta, y además tarda lo mismo: el correo se envía en segundo plano, tras el
+     * commit. Si se enviara antes de responder, la petición tardaría más solo cuando el
+     * correo está registrado y un atacante podría averiguarlo por el tiempo.
+     *
+     * Al generar un token nuevo se sobrescribe el anterior, que deja de valer
+     * (escenario alternativo 2). Se guarda solo su hash.
+     */
     @Transactional
     public void requestPasswordReset(String email) {
         User user = dao.findByEmail(email).orElse(null);
         if (user == null || !user.isActivo()) return;
-        user.setPasswordResetToken(UUID.randomUUID().toString().replace("-", ""));
-        user.setPasswordResetTokenExpiresAt(Instant.now().plus(passwordResetTokenValidity));
+        String token = nuevoToken();
+        user.setPasswordResetToken(Tokens.hash(token));
+        user.setPasswordResetTokenExpiresAt(ahora().plus(passwordResetTokenValidity));
         dao.save(user);
-        try {
-            confirmationEmailSender.sendPasswordReset(email, user.getPasswordResetToken(), user.isCiudadano());
-        } catch (RuntimeException e) {
-            // RC-SEC-03: si aquí se propagara un 500 SOLO para correos registrados, la
-            // respuesta revelaría qué correos existen. Se registra y se responde igual.
-            LOGGER.error("No se ha podido enviar el correo de recuperación: {}", e.getMessage());
-        }
+        boolean ciudadano = user.isCiudadano();
+        enSegundoPlanoTrasCommit(() -> {
+            try {
+                confirmationEmailSender.sendPasswordReset(email, token, ciudadano);
+            } catch (RuntimeException e) {
+                LOGGER.error("No se ha podido enviar el correo de recuperación: {}", e.getMessage());
+            }
+        });
     }
 
     /**
@@ -281,22 +350,23 @@ public class UsersService {
      */
     public User validarTokenRecuperacion(String token) {
         if (token == null || token.isBlank()) return null;
-        return dao.findByPasswordResetToken(token)
+        return dao.findByPasswordResetToken(Tokens.hash(token))
                 .filter(u -> u.getPasswordResetTokenExpiresAt() != null
-                        && u.getPasswordResetTokenExpiresAt().isAfter(Instant.now()))
+                        && u.getPasswordResetTokenExpiresAt().isAfter(ahora()))
                 .orElse(null);
     }
 
     @Transactional
     public void setNewPassword(NewPasswordRequest request) {
-        User user = dao.findByPasswordResetToken(request.token())
+        User user = dao.findByPasswordResetToken(Tokens.hash(request.token()))
                 .orElseThrow(() -> new IllegalArgumentException("Token de recuperación inválido o caducado"));
         if (user.getPasswordResetTokenExpiresAt() == null
-                || user.getPasswordResetTokenExpiresAt().isBefore(Instant.now()))
+                || user.getPasswordResetTokenExpiresAt().isBefore(ahora()))
             throw new IllegalArgumentException("Token de recuperación inválido o caducado");
         if (!request.password().equals(request.passwordConfirmation()))
             throw new IllegalArgumentException("Las contraseñas no coinciden");
         user.setPassword(passwordEncoder.encode(request.password()));
+        // Un solo uso: se invalida en la misma transacción en que se cambia la contraseña
         user.setPasswordResetToken(null);
         user.setPasswordResetTokenExpiresAt(null);
         dao.save(user);
@@ -310,11 +380,11 @@ public class UsersService {
     public User validateSession(String token) {
         if (token == null || token.isBlank())
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Falta el token de sesión");
-        User user = dao.findBySessionToken(token)
+        User user = dao.findBySessionToken(Tokens.hash(token))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesión no válida"));
         if (!user.isActivo())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "La cuenta no está confirmada");
-        if (user.getSessionTokenExpiresAt() == null || user.getSessionTokenExpiresAt().isBefore(Instant.now())) {
+        if (user.getSessionTokenExpiresAt() == null || user.getSessionTokenExpiresAt().isBefore(ahora())) {
             user.clearSessionToken();
             dao.save(user);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sesión caducada");
@@ -326,7 +396,7 @@ public class UsersService {
     @Transactional
     public void logout(String token) {
         if (token == null || token.isBlank()) return;
-        dao.findBySessionToken(token).ifPresent(user -> {
+        dao.findBySessionToken(Tokens.hash(token)).ifPresent(user -> {
             user.clearSessionToken();
             dao.save(user);
         });
@@ -341,6 +411,11 @@ public class UsersService {
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado con email: " + email));
         if (!user.isActivo()) {
             throw new IllegalStateException("La cuenta no está activa");
+        }
+        // Si ya está activado, generar un secreto nuevo lo desactivaría con solo tener la
+        // sesión abierta (y el código del móvil dejaría de valer): 409
+        if (Boolean.TRUE.equals(user.getFa2Activated())) {
+            throw new IllegalStateException("La verificación en dos pasos ya está activada");
         }
 
         String secretKey = googleAuth.createCredentials();
